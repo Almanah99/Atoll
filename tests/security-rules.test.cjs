@@ -93,6 +93,9 @@ test("chat messages enforce sender identity, edit/delete ownership and read rece
   await assertSucceeds(setDoc(messageRef, message));
 
   await assertSucceeds(updateDoc(messageRef, { text: "Ready now", editedAt: Date.now() }));
+  await assertFails(updateDoc(messageRef, { text: "Bad timestamp", editedAt: "later" }));
+  await assertFails(updateDoc(messageRef, { senderId: "bob", text: "Spoofed sender", editedAt: Date.now() }));
+  await assertFails(updateDoc(messageRef, { imageUrl: "https://example.com/forged.jpg" }));
   await assertFails(updateDoc(doc(bob, `rooms/${roomId}/orders/p1/messages/m1`), { text: "Changed by Bob" }));
 
   await assertSucceeds(updateDoc(doc(bob, `rooms/${roomId}/orders/p1/messages/m1`), { readBy: ["bob"] }));
