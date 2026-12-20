@@ -49,11 +49,18 @@ class AtollMessagingService : FirebaseMessagingService() {
                 }
             )
         }
+        val roomId = message.data["roomId"].orEmpty()
+        val orderId = message.data["orderId"]
+        val purchaseId = message.data["purchaseId"]
+        val targetId = orderId ?: purchaseId
         val intent = Intent(this, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            putExtra("roomId", roomId)
+            if (orderId != null) putExtra("orderId", orderId)
+            if (purchaseId != null) putExtra("purchaseId", purchaseId)
         }
         val pending = PendingIntent.getActivity(
-            this, 0, intent,
+            this, (targetId ?: roomId).hashCode(), intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         val title = message.data["title"] ?: message.notification?.title ?: "Atoll"
