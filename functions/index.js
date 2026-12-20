@@ -51,3 +51,29 @@ exports.notifyOrderChat = onDocumentCreated(
     }
   }
 );
+
+exports.notifyPurchaseChange = require("firebase-functions/v2/firestore").onDocumentWritten(
+  "rooms/{roomId}/purchases/{purchaseId}",
+  async (event) => {
+    const after = event.data?.after?.data();
+    if (!after) return;
+    const db = getFirestore();
+    const members = await db.collection("rooms").doc(event.params.roomId).collection("members").get();
+    const tokens = [];
+    for (const member of members.docs) {
+      if (member.id === after.changedBy) continue;
+      const devices = await member.ref.collection("devices").get();
+      for (const device of devices.docs) {
+        const token = device.get("token");
+        if (token) tokens.push(token);
+      }
+    }
+    if (!tokens.length) return;
+    const action = event.data?.before?.exists ? "Изменён список покупок" : "Новая покупка";
+    await getMessaging().sendEachForMulticast({
+      tokens,
+      data: { title: "Atoll", body: after.title ? action + ": " + after.title : action, roomId: event.params.roomId },
+      android: { priority: "high" }
+    });
+  }
+);
