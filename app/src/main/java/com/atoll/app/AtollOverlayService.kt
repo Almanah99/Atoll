@@ -65,6 +65,7 @@ class AtollOverlayService : Service() {
                     header?.text = "Atoll  •  нет связи"
                 } else if (snapshot != null) {
                     val items = snapshot.documents.mapNotNull { doc ->
+                        if (doc.getBoolean("deleted") == true) return@mapNotNull null
                         doc.getString("title")?.let { title ->
                             title to (doc.getBoolean("done") ?: false)
                         }
