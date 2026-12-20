@@ -74,7 +74,8 @@ exports.notifyPurchaseChange = onDocumentWritten(
     const after = event.data?.after?.data();
     if (!before && !after) return;
 
-    const deleted = !after;
+    const deleted = !after || after.deleted === true;
+    if (deleted && before?.deleted === true) return;
     const purchase = after || before;
     const actorUid = after?.changedBy || before?.changedBy;
     const action = deleted
