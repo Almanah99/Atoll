@@ -44,7 +44,7 @@ test("members can join as themselves but cannot create another member", async ()
     token: "fcm-token",
     updatedAt: Date.now()
   }));
-  await assertFails(setDoc(doc(bobMember, "devices/device1"), {
+  await assertFails(setDoc(doc(alice, `rooms/${roomId}/members/bob/devices/device1`), {
     token: "spoofed",
     updatedAt: Date.now()
   }));
