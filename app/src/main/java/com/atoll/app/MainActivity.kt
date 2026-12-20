@@ -64,7 +64,7 @@ private class AtollCloud {
         }
     fun savePurchase(room: String, item: Purchase) {
         db.collection("rooms").document(room).collection("purchases").document(item.id)
-            .set(mapOf("title" to item.title, "done" to item.done, "updatedAt" to System.currentTimeMillis()), SetOptions.merge())
+            .set(mapOf("title" to item.title, "done" to item.done, "updatedAt" to System.currentTimeMillis(), "changedBy" to uid), SetOptions.merge())
     }
     fun watchMessages(room: String, order: String, onChange: (List<ChatMessage>) -> Unit, onError: (String) -> Unit): ListenerRegistration =
         db.collection("rooms").document(room).collection("orders").document(order).collection("messages")
