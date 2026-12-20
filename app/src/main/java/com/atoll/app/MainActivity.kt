@@ -2,6 +2,8 @@ package com.atoll.app
 
 import android.Manifest
 import android.content.Context
+import android.graphics.Bitmap
+import java.io.ByteArrayOutputStream
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
@@ -19,6 +21,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.ChatBubbleOutline
 import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -88,6 +91,17 @@ private class AtollCloud {
     fun uploadImage(uri: Uri, onDone: (String?) -> Unit) {
         val ref = storage.reference.child("chat-images/$uid/${UUID.randomUUID()}")
         ref.putFile(uri).continueWithTask { task ->
+            if (!task.isSuccessful) throw task.exception ?: IllegalStateException("Upload failed")
+            ref.downloadUrl
+        }.addOnSuccessListener { onDone(it.toString()) }.addOnFailureListener { onDone(null) }
+    }
+    fun uploadBitmap(bitmap: Bitmap, onDone: (String?) -> Unit) {
+        val bytes = ByteArrayOutputStream().use { out ->
+            bitmap.compress(Bitmap.CompressFormat.JPEG, 85, out)
+            out.toByteArray()
+        }
+        val ref = storage.reference.child("chat-images/$uid/${UUID.randomUUID()}.jpg")
+        ref.putBytes(bytes).continueWithTask { task ->
             if (!task.isSuccessful) throw task.exception ?: IllegalStateException("Upload failed")
             ref.downloadUrl
         }.addOnSuccessListener { onDone(it.toString()) }.addOnFailureListener { onDone(null) }
@@ -213,6 +227,15 @@ private fun OrderChat(cloud: AtollCloud, room: String, order: Purchase, modifier
     var draft by remember(order.id) { mutableStateOf("") }
     var uploading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
+    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { bitmap ->
+        if (bitmap != null) {
+            uploading = true
+            cloud.uploadBitmap(bitmap) { url ->
+                uploading = false
+                if (url != null) cloud.sendMessage(room, order.id, "", url) else error = "Не удалось загрузить фото"
+            }
+        }
+    }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) {
             uploading = true
@@ -252,7 +275,8 @@ private fun OrderChat(cloud: AtollCloud, room: String, order: Purchase, modifier
         }
         if (uploading) LinearProgressIndicator(Modifier.fillMaxWidth())
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            IconButton(onClick = { picker.launch("image/*") }) { Icon(Icons.Default.Image, "Прикрепить фото") }
+            IconButton(onClick = { camera.launch(null) }) { Icon(Icons.Default.PhotoCamera, "Сделать фото") }
+            IconButton(onClick = { picker.launch("image/*") }) { Icon(Icons.Default.Image, "Выбрать фото") }
             OutlinedTextField(draft, { draft = it }, Modifier.weight(1f), placeholder = { Text("Сообщение…") }, maxLines = 4)
             IconButton(onClick = {
                 if (draft.isNotBlank()) { cloud.sendMessage(room, order.id, draft.trim()); draft = "" }
