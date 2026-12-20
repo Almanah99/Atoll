@@ -26,6 +26,8 @@ class AtollOverlayService : Service() {
         const val EXTRA_ROOM = "room"
         private const val PREFS = "atoll"
         private const val KEY_OVERLAY_ENABLED = "overlay_enabled"
+        private const val KEY_OVERLAY_X = "overlay_x"
+        private const val KEY_OVERLAY_Y = "overlay_y"
     }
 
     private lateinit var windowManager: WindowManager
@@ -172,8 +174,8 @@ class AtollOverlayService : Service() {
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.END
-            x = dp(12)
-            y = dp(150)
+            x = getSharedPreferences(PREFS, Context.MODE_PRIVATE).getInt(KEY_OVERLAY_X, dp(12)).coerceAtLeast(0)
+            y = getSharedPreferences(PREFS, Context.MODE_PRIVATE).getInt(KEY_OVERLAY_Y, dp(150)).coerceAtLeast(0)
         }
         windowParams = params
         overlay = panel
@@ -251,7 +253,14 @@ class AtollOverlayService : Service() {
                     return true
                 }
                 MotionEvent.ACTION_UP -> {
-                    if (!moved) view.performClick()
+                    if (moved) {
+                        getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                            .putInt(KEY_OVERLAY_X, params.x.coerceAtLeast(0))
+                            .putInt(KEY_OVERLAY_Y, params.y.coerceAtLeast(0))
+                            .apply()
+                    } else {
+                        view.performClick()
+                    }
                     return true
                 }
             }
