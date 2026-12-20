@@ -145,5 +145,16 @@ test("storage accepts room-member images and rejects outsiders and non-images", 
     image,
     { contentType: "image/png" }
   ));
+  await env.withSecurityRulesDisabled(async context => {
+    await setDoc(doc(context.firestore(), `rooms/${roomId}/members/bob`), { joinedAt: Date.now() });
+  });
+  const bobStorage = env.authenticatedContext("bob").storage();
+  await assertSucceeds(uploadBytes(
+    ref(bobStorage, `rooms/${roomId}/chat-images/bob/private.png`),
+    image,
+    { contentType: "image/png" }
+  ));
+  await assertFails(deleteObject(ref(aliceStorage, `rooms/${roomId}/chat-images/bob/private.png`)));
+  await assertSucceeds(deleteObject(ref(bobStorage, `rooms/${roomId}/chat-images/bob/private.png`)));
   await assertSucceeds(deleteObject(ref(aliceStorage, `rooms/${roomId}/chat-images/alice/test.png`)));
 });
