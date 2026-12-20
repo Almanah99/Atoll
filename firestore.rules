@@ -39,6 +39,7 @@ service cloud.firestore {
         && request.resource.data.senderId == request.auth.uid
         && request.resource.data.text is string
         && request.resource.data.sentAt is int
+        && (request.resource.data.imageUrl == null || request.resource.data.imageUrl is string)
         && request.resource.data.keys().hasOnly(['text', 'imageUrl', 'sentAt', 'senderId']);
 
       allow update: if isMember(roomId) && (
@@ -47,9 +48,13 @@ service cloud.firestore {
           && request.resource.data.text is string)
         ||
         (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['readBy'])
+          && request.resource.data.readBy is list
           && request.auth.uid in request.resource.data.readBy
           && request.resource.data.readBy.hasAll(
             ('readBy' in resource.data) ? resource.data.readBy : []
+          )
+          && request.resource.data.readBy.hasOnly(
+            (('readBy' in resource.data) ? resource.data.readBy : []).concat([request.auth.uid])
           ))
       );
 
