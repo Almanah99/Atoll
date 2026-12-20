@@ -5,6 +5,15 @@ const { getMessaging } = require("firebase-admin/messaging");
 
 initializeApp();
 
+function notificationText(value, fallback, maxLength = 180) {
+  if (typeof value !== "string") return fallback;
+  const normalized = value.replace(/\\s+/g, " ").trim();
+  if (!normalized) return fallback;
+  return normalized.length > maxLength
+    ? normalized.slice(0, maxLength - 1) + "…"
+    : normalized;
+}
+
 async function sendRoomNotification(roomId, excludeUid, data) {
   const db = getFirestore();
   const members = await db.collection("rooms").doc(roomId).collection("members").get();
@@ -63,7 +72,7 @@ exports.notifyOrderChat = onDocumentCreated(
     await sendRoomNotification(event.params.roomId, message.senderId, {
       type: "chat_message",
       title: "Новое сообщение Atoll",
-      body: message.text || "Вложено фото",
+      body: notificationText(message.text, "Вложено фото"),
       roomId: event.params.roomId,
       orderId: event.params.orderId
     });
@@ -90,7 +99,9 @@ exports.notifyPurchaseChange = onDocumentWritten(
     await sendRoomNotification(event.params.roomId, actorUid, {
       type: deleted ? "purchase_deleted" : "purchase_changed",
       title: "Atoll",
-      body: purchase.title ? action + ": " + purchase.title : action,
+      body: action + (purchase.title
+        ? ": " + notificationText(purchase.title, "Покупка", 120)
+        : ""),
       roomId: event.params.roomId,
       purchaseId: event.params.purchaseId
     });
