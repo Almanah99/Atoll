@@ -172,7 +172,7 @@ private class AtollCloud {
             else -> context.contentResolver.getType(uri)?.lowercase()
         }
         val allowedTypes = setOf("image/jpeg", "image/png", "image/webp", "image/heic", "image/heif")
-        if (contentType !in allowedTypes) {
+        if (contentType == null || contentType !in allowedTypes) {
             onDone(null)
             return
         }
