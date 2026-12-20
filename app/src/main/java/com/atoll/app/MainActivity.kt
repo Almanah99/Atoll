@@ -2,6 +2,10 @@ package com.atoll.app
 
 import android.Manifest
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
+import android.widget.Toast
 import android.graphics.Bitmap
 import java.io.ByteArrayOutputStream
 import android.content.pm.PackageManager
@@ -210,10 +214,21 @@ private fun AtollApp(context: Context) {
                     Text("Комната $room · $status", style = MaterialTheme.typography.labelSmall)
                 } }, navigationIcon = {
                     if (selected != null) IconButton(onClick = { selected = null }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Назад") }
-                }, actions = { TextButton(onClick = {
+                }, actions = {
+                    TextButton(onClick = {
+                        if (Settings.canDrawOverlays(context)) {
+                            context.startService(Intent(context, AtollOverlayService::class.java).putExtra(AtollOverlayService.EXTRA_ROOM, room))
+                            Toast.makeText(context, "Остров Atoll включён", Toast.LENGTH_SHORT).show()
+                        } else {
+                            Toast.makeText(context, "Разрешите Atoll отображаться поверх других окон", Toast.LENGTH_LONG).show()
+                            context.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}")))
+                        }
+                    }) { Text("Остров") }
+                    TextButton(onClick = {
                     room = ""; selected = null; purchases = emptyList()
                     context.getSharedPreferences("atoll", Context.MODE_PRIVATE).edit().remove("room").apply()
-                }) { Text("Сменить") } }, colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background))
+                }) { Text("Сменить") }
+                }, colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background))
             }, floatingActionButton = {
                 if (selected == null) FloatingActionButton(onClick = {
                     if (draft.isNotBlank() && cloud != null && ready) {
