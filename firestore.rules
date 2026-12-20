@@ -25,11 +25,15 @@ service cloud.firestore {
     match /rooms/{roomId}/purchases/{purchaseId} {
       allow read: if isMember(roomId);
       allow create, update: if isMember(roomId)
+        && request.resource.data.keys().hasOnly([
+          'title', 'done', 'updatedAt', 'changedBy', 'deleted'
+        ])
         && request.resource.data.changedBy == request.auth.uid
         && request.resource.data.title is string
         && request.resource.data.done is bool
+        && request.resource.data.updatedAt is int
         && (!('deleted' in request.resource.data) || request.resource.data.deleted is bool);
-      allow delete: if isMember(roomId);
+      allow delete: if false;
     }
 
     match /rooms/{roomId}/orders/{orderId}/messages/{messageId} {
