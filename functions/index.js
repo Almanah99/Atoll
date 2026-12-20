@@ -38,15 +38,27 @@ async function sendRoomNotification(roomId, excludeUid, data) {
       android: { priority: "high" }
     });
 
+    const failureCounts = {};
     result.responses.forEach((response, index) => {
-      const code = response.error?.code;
-      if (!response.success && [
+      if (response.success) return;
+      const code = response.error?.code || "messaging/unknown-error";
+      failureCounts[code] = (failureCounts[code] || 0) + 1;
+      if ([
         "messaging/invalid-registration-token",
         "messaging/registration-token-not-registered"
       ].includes(code)) {
         invalidRefs.push(...(tokenRefs.get(chunk[index]) || []));
       }
     });
+    if (Object.keys(failureCounts).length) {
+      // Never log registration tokens or message contents.
+      console.error("Atoll FCM chunk delivery failures", {
+        roomId,
+        failed: result.failureCount,
+        total: chunk.length,
+        errors: failureCounts
+      });
+    }
   }
 
   for (let start = 0; start < invalidRefs.length; start += 450) {
