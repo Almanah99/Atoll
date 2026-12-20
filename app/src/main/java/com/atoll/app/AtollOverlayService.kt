@@ -60,7 +60,10 @@ class AtollOverlayService : Service() {
         listener = FirebaseFirestore.getInstance()
             .collection("rooms").document(room).collection("purchases")
             .addSnapshotListener { snapshot, error ->
-                if (error == null && snapshot != null) {
+                if (error != null) {
+                    // Keep the last rendered list visible, but make a lost connection explicit.
+                    header?.text = "Atoll  •  нет связи"
+                } else if (snapshot != null) {
                     val items = snapshot.documents.mapNotNull { doc ->
                         doc.getString("title")?.let { title ->
                             title to (doc.getBoolean("done") ?: false)
