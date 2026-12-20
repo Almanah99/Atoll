@@ -7,6 +7,9 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import androidx.core.app.NotificationCompat
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.SetOptions
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
 
@@ -14,31 +17,58 @@ class AtollMessagingService : FirebaseMessagingService() {
     override fun onNewToken(token: String) {
         val prefs = getSharedPreferences("atoll", Context.MODE_PRIVATE)
         prefs.edit().putString("fcm_token", token).apply()
-        val room = prefs.getString("room", null) ?: return
-        val uid = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid ?: return
-        com.google.firebase.firestore.FirebaseFirestore.getInstance()
-            .collection("rooms").document(room).collection("members").document(uid)
-            .collection("devices").document(token.take(120))
-            .set(mapOf("token" to token, "updatedAt" to System.currentTimeMillis()))
+
+        val auth = FirebaseAuth.getInstance()
+        if (auth.currentUser != null) {
+            registerToken(token, auth.currentUser!!.uid)
+        } else {
+            auth.signInAnonymously().addOnSuccessListener { result ->
+                result.user?.uid?.let { registerToken(token, it) }
+            }
+        }
+    }
+
+    private fun registerToken(token: String, uid: String) {
+        val room = getSharedPreferences("atoll", Context.MODE_PRIVATE)
+            .getString("room", null)?.takeIf { it.isNotBlank() } ?: return
+        FirebaseFirestore.getInstance()
+            .collection("rooms").document(room)
+            .collection("members").document(uid)
+            .collection("devices").document(token)
+            .set(
+                mapOf("token" to token, "updatedAt" to System.currentTimeMillis()),
+                SetOptions.merge()
+            )
     }
 
     override fun onMessageReceived(message: RemoteMessage) {
         val channelId = "atoll_messages"
         val manager = getSystemService(NotificationManager::class.java)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            manager.createNotificationChannel(NotificationChannel(channelId, "Сообщения Atoll", NotificationManager.IMPORTANCE_HIGH).apply {
-                enableVibration(true)
-            })
+            manager.createNotificationChannel(
+                NotificationChannel(channelId, "Сообщения Atoll", NotificationManager.IMPORTANCE_HIGH).apply {
+                    enableVibration(true)
+                }
+            )
         }
-        val intent = Intent(this, MainActivity::class.java).apply { flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP }
-        val pending = PendingIntent.getActivity(this, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val intent = Intent(this, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val pending = PendingIntent.getActivity(
+            this, 0, intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
         val title = message.data["title"] ?: message.notification?.title ?: "Atoll"
         val body = message.data["body"] ?: message.notification?.body ?: "Новое сообщение"
         val notification = NotificationCompat.Builder(this, channelId)
             .setSmallIcon(android.R.drawable.ic_dialog_info)
-            .setContentTitle(title).setContentText(body)
-            .setPriority(NotificationCompat.PRIORITY_HIGH).setAutoCancel(true)
-            .setVibrate(longArrayOf(0, 250, 120, 250)).setContentIntent(pending).build()
+            .setContentTitle(title)
+            .setContentText(body)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+            .setVibrate(longArrayOf(0, 250, 120, 250))
+            .setContentIntent(pending)
+            .build()
         manager.notify((System.currentTimeMillis() % Int.MAX_VALUE).toInt(), notification)
     }
 }
