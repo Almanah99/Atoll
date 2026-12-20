@@ -216,7 +216,7 @@ private fun AtollApp(context: Context) {
                 }, actions = {
                     TextButton(onClick = {
                         if (Settings.canDrawOverlays(context)) {
-                            context.startService(Intent(context, AtollOverlayService::class.java).putExtra(AtollOverlayService.EXTRA_ROOM, room))
+                            androidx.core.content.ContextCompat.startForegroundService(context, Intent(context, AtollOverlayService::class.java).putExtra(AtollOverlayService.EXTRA_ROOM, room))
                             Toast.makeText(context, "Остров Atoll включён", Toast.LENGTH_SHORT).show()
                         } else {
                             Toast.makeText(context, "Разрешите Atoll отображаться поверх других окон", Toast.LENGTH_LONG).show()
