@@ -117,9 +117,17 @@ private class AtollCloud {
                     snap.metadata.hasPendingWrites()
                 )
             }
-    fun savePurchase(room: String, item: Purchase) {
+    fun createPurchase(room: String, item: Purchase) {
         db.collection("rooms").document(room).collection("purchases").document(item.id)
-            .set(mapOf("title" to item.title, "done" to item.done, "updatedAt" to System.currentTimeMillis(), "changedBy" to uid), SetOptions.merge())
+            .set(mapOf("title" to item.title, "done" to item.done, "updatedAt" to System.currentTimeMillis(), "changedBy" to uid))
+    }
+    fun updatePurchaseDone(room: String, purchaseId: String, done: Boolean) {
+        db.collection("rooms").document(room).collection("purchases").document(purchaseId)
+            .update(mapOf("done" to done, "updatedAt" to System.currentTimeMillis(), "changedBy" to uid))
+    }
+    fun updatePurchaseTitle(room: String, purchaseId: String, title: String) {
+        db.collection("rooms").document(room).collection("purchases").document(purchaseId)
+            .update(mapOf("title" to title, "updatedAt" to System.currentTimeMillis(), "changedBy" to uid))
     }
     fun deletePurchase(room: String, purchaseId: String) {
         db.collection("rooms").document(room).collection("purchases").document(purchaseId)
@@ -335,7 +343,7 @@ private fun AtollApp(context: Context, notificationTarget: Pair<String, String>?
             }, floatingActionButton = {
                 if (selected == null) FloatingActionButton(onClick = {
                     if (draft.isNotBlank() && cloud != null && ready) {
-                        cloud.savePurchase(room, Purchase(UUID.randomUUID().toString(), draft.trim()))
+                        cloud.createPurchase(room, Purchase(UUID.randomUUID().toString(), draft.trim()))
                         draft = ""
                     }
                 }) { Icon(Icons.Default.Add, "Добавить") }
@@ -350,7 +358,7 @@ private fun AtollApp(context: Context, notificationTarget: Pair<String, String>?
                                 Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp),
                                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                                     Row(Modifier.padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        Checkbox(item.done, { checked -> cloud?.savePurchase(room, item.copy(done = checked)) })
+                                        Checkbox(item.done, { checked -> cloud?.updatePurchaseDone(room, item.id, checked) })
                                         Text(item.title, Modifier.weight(1f),
                                             textDecoration = if (item.done) TextDecoration.LineThrough else TextDecoration.None)
                                         IconButton(onClick = { selected = item }) { Icon(Icons.Default.ChatBubbleOutline, "Чат") }
@@ -385,7 +393,7 @@ private fun AtollApp(context: Context, notificationTarget: Pair<String, String>?
                 text = { OutlinedTextField(editPurchaseTitle, { editPurchaseTitle = it }, label = { Text("Название") }, singleLine = true) },
                 confirmButton = {
                     TextButton(onClick = {
-                        if (editPurchaseTitle.isNotBlank()) cloud?.savePurchase(room, item.copy(title = editPurchaseTitle.trim()))
+                        if (editPurchaseTitle.isNotBlank()) cloud?.updatePurchaseTitle(room, item.id, editPurchaseTitle.trim())
                         editingPurchase = null
                     }) { Text("Сохранить") }
                 },
