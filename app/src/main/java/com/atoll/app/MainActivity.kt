@@ -65,9 +65,19 @@ private class AtollCloud {
             .set(mapOf("joinedAt" to System.currentTimeMillis()), SetOptions.merge())
     }
     fun registerDevice(room: String, token: String) {
-        db.collection("rooms").document(room).collection("members").document(uid)
-            .collection("devices").document(token.take(120))
-            .set(mapOf("token" to token, "updatedAt" to System.currentTimeMillis()), SetOptions.merge())
+        val devices = db.collection("rooms").document(room).collection("members").document(uid)
+            .collection("devices")
+        val currentRef = devices.document(token)
+        val legacyRef = devices.document(token.take(120))
+        val payload = mapOf("token" to token, "updatedAt" to System.currentTimeMillis())
+        currentRef.set(payload, SetOptions.merge())
+        if (legacyRef.id != currentRef.id) {
+            legacyRef.get().addOnSuccessListener { snapshot ->
+                if (snapshot.exists() && snapshot.getString("token") == token) {
+                    legacyRef.delete()
+                }
+            }
+        }
     }
     fun watchPurchases(room: String, onChange: (List<Purchase>) -> Unit, onError: (String) -> Unit): ListenerRegistration =
         db.collection("rooms").document(room).collection("purchases").addSnapshotListener { snap, error ->
