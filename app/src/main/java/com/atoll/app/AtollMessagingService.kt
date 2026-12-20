@@ -39,7 +39,22 @@ class AtollMessagingService : FirebaseMessagingService() {
             )
     }
 
+    private fun isDuplicateEvent(eventId: String): Boolean {
+        val prefs = getSharedPreferences("atoll", Context.MODE_PRIVATE)
+        synchronized(this) {
+            val recent = prefs.getStringSet("handled_push_events", emptySet())
+                ?.toMutableSet() ?: mutableSetOf()
+            if (eventId in recent) return true
+            recent.add(eventId)
+            while (recent.size > 100) recent.remove(recent.first())
+            prefs.edit().putStringSet("handled_push_events", recent).apply()
+            return false
+        }
+    }
+
     override fun onMessageReceived(message: RemoteMessage) {
+        val eventId = message.data["eventId"]
+        if (!eventId.isNullOrBlank() && isDuplicateEvent(eventId)) return
         val channelId = "atoll_messages"
         val manager = getSystemService(NotificationManager::class.java)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
