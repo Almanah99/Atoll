@@ -75,6 +75,7 @@ exports.notifyOrderChat = onDocumentCreated(
     if (!message) return;
 
     await sendRoomNotification(event.params.roomId, message.senderId, {
+      eventId: event.id,
       type: "chat_message",
       title: "Новое сообщение Atoll",
       body: notificationText(message.text, "Вложено фото"),
@@ -102,6 +103,7 @@ exports.notifyPurchaseChange = onDocumentWritten(
         : "Новая покупка";
 
     await sendRoomNotification(event.params.roomId, actorUid, {
+      eventId: event.id,
       type: deleted ? "purchase_deleted" : "purchase_changed",
       title: "Atoll",
       body: action + (purchase.title
