@@ -53,12 +53,21 @@ service cloud.firestore {
           'title', 'done', 'updatedAt', 'changedBy', 'deleted'
         ])
         && (
-          (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['title'])
-            || request.resource.data.title is string)
-          && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['done'])
-            || request.resource.data.done is bool)
-          && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['deleted'])
-            || request.resource.data.deleted == true)
+          (
+            request.resource.data.diff(resource.data).affectedKeys().hasAny(['title'])
+            && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['done', 'deleted'])
+            && request.resource.data.title is string
+          )
+          || (
+            request.resource.data.diff(resource.data).affectedKeys().hasAny(['done'])
+            && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['title', 'deleted'])
+            && request.resource.data.done is bool
+          )
+          || (
+            request.resource.data.diff(resource.data).affectedKeys().hasAny(['deleted'])
+            && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['title', 'done'])
+            && request.resource.data.deleted == true
+          )
         );
       allow delete: if false;
     }
