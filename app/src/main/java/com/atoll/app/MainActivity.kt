@@ -6,6 +6,8 @@ import android.graphics.Bitmap
 import java.io.ByteArrayOutputStream
 import android.content.pm.PackageManager
 import android.net.Uri
+import androidx.core.content.FileProvider
+import java.io.File
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -247,10 +249,13 @@ private fun OrderChat(cloud: AtollCloud, room: String, order: Purchase, modifier
     var error by remember { mutableStateOf("") }
     var editingMessage by remember { mutableStateOf<ChatMessage?>(null) }
     var editDraft by remember { mutableStateOf("") }
-    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { bitmap ->
-        if (bitmap != null) {
+    var cameraPhotoUri by remember { mutableStateOf<Uri?>(null) }
+    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { success ->
+        val uri = cameraPhotoUri
+        cameraPhotoUri = null
+        if (success && uri != null) {
             uploading = true
-            cloud.uploadBitmap(room, bitmap) { url ->
+            cloud.uploadImage(room, uri) { url ->
                 uploading = false
                 if (url != null) cloud.sendMessage(room, order.id, "", url) else error = "Не удалось загрузить фото"
             }
@@ -327,7 +332,17 @@ private fun OrderChat(cloud: AtollCloud, room: String, order: Purchase, modifier
         }
         if (uploading) LinearProgressIndicator(Modifier.fillMaxWidth())
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            IconButton(onClick = { camera.launch(null) }) { Icon(Icons.Default.PhotoCamera, "Сделать фото") }
+            IconButton(onClick = {
+                try {
+                    val photoDir = File(context.cacheDir, "camera").apply { mkdirs() }
+                    val photoFile = File.createTempFile("atoll_", ".jpg", photoDir)
+                    val uri = FileProvider.getUriForFile(context, context.packageName + ".fileprovider", photoFile)
+                    cameraPhotoUri = uri
+                    camera.launch(uri)
+                } catch (_: Exception) {
+                    error = "Не удалось открыть камеру"
+                }
+            }) { Icon(Icons.Default.PhotoCamera, "Сделать фото") }
             IconButton(onClick = { picker.launch("image/*") }) { Icon(Icons.Default.Image, "Выбрать фото") }
             OutlinedTextField(draft, { draft = it }, Modifier.weight(1f), placeholder = { Text("Сообщение…") }, maxLines = 4)
             IconButton(onClick = {
