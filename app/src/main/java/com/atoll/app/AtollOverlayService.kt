@@ -1,0 +1,207 @@
+package com.atoll.app
+
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.graphics.Color
+import android.graphics.PixelFormat
+import android.graphics.drawable.GradientDrawable
+import android.os.IBinder
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
+import android.view.WindowManager
+import android.widget.LinearLayout
+import android.widget.TextView
+import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.ListenerRegistration
+
+class AtollOverlayService : Service() {
+    companion object {
+        const val EXTRA_ROOM = "room"
+        private const val PREFS = "atoll"
+        private const val KEY_OVERLAY_ENABLED = "overlay_enabled"
+    }
+
+    private lateinit var windowManager: WindowManager
+    private var overlay: LinearLayout? = null
+    private var content: LinearLayout? = null
+    private var header: TextView? = null
+    private var expanded = false
+    private var room = ""
+    private var listener: ListenerRegistration? = null
+    private var windowParams: WindowManager.LayoutParams? = null
+    private var purchaseCount = 0
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        room = intent?.getStringExtra(EXTRA_ROOM)
+            ?: getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("room", "").orEmpty()
+        if (room.isBlank() || !android.provider.Settings.canDrawOverlays(this)) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putBoolean(KEY_OVERLAY_ENABLED, true).apply()
+        listener?.remove()
+        createOverlay()
+        listener = FirebaseFirestore.getInstance()
+            .collection("rooms").document(room).collection("purchases")
+            .addSnapshotListener { snapshot, error ->
+                if (error == null && snapshot != null) {
+                    val items = snapshot.documents.mapNotNull { doc ->
+                        doc.getString("title")?.let { title ->
+                            title to (doc.getBoolean("done") ?: false)
+                        }
+                    }
+                    renderPurchases(items)
+                }
+            }
+        return START_NOT_STICKY
+    }
+
+    private fun createOverlay() {
+        overlay?.let { runCatching { windowManager.removeView(it) } }
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(9), dp(12), dp(9))
+            background = GradientDrawable().apply {
+                setColor(Color.rgb(30, 27, 42))
+                cornerRadius = dp(20).toFloat()
+                setStroke(dp(1), Color.rgb(112, 91, 158))
+            }
+            elevation = dp(10).toFloat()
+        }
+        val top = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val title = TextView(this).apply {
+            text = "Atoll  •  список покупок"
+            setTextColor(Color.WHITE)
+            textSize = 13f
+            setPadding(dp(4), dp(5), dp(12), dp(5))
+        }
+        header = title
+        val close = TextView(this).apply {
+            text = "×"
+            textSize = 22f
+            gravity = Gravity.CENTER
+            setTextColor(Color.rgb(220, 210, 240))
+            setPadding(dp(10), 0, dp(4), 0)
+            setOnClickListener { stopSelf() }
+        }
+        top.addView(title, LinearLayout.LayoutParams(0, -2, 1f))
+        top.addView(close, LinearLayout.LayoutParams(-2, -2))
+        panel.addView(top)
+        content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
+            setPadding(dp(3), dp(7), dp(3), dp(2))
+        }
+        panel.addView(content)
+        top.setOnTouchListener(DragTouchListener())
+        top.setOnClickListener { toggleExpanded() }
+
+        val params = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.END
+            x = dp(12)
+            y = dp(150)
+        }
+        windowParams = params
+        overlay = panel
+        windowManager.addView(panel, params)
+    }
+
+    private fun renderPurchases(items: List<Pair<String, Boolean>>) {
+        purchaseCount = items.size
+        header?.text = "Atoll  •  покупок: $purchaseCount"
+        content?.removeAllViews()
+        items.take(12).forEach { (name, done) ->
+            val row = TextView(this).apply {
+                text = (if (done) "✓  " else "•  ") + name
+                setTextColor(if (done) Color.LTGRAY else Color.WHITE)
+                textSize = 13f
+                setPadding(dp(5), dp(5), dp(5), dp(5))
+                if (done) paintFlags = paintFlags or android.graphics.Paint.STRIKE_THRU_TEXT_FLAG
+            }
+            content?.addView(row)
+        }
+        if (items.size > 12) {
+            content?.addView(TextView(this).apply {
+                text = "И ещё ${items.size - 12}…"
+                setTextColor(Color.LTGRAY)
+                textSize = 12f
+            })
+        }
+    }
+
+    private fun toggleExpanded() {
+        expanded = !expanded
+        content?.visibility = if (expanded) View.VISIBLE else View.GONE
+    }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
+    private inner class DragTouchListener : View.OnTouchListener {
+        private var startX = 0f
+        private var startY = 0f
+        private var initialX = 0
+        private var initialY = 0
+        private var moved = false
+
+        override fun onTouch(view: View, event: MotionEvent): Boolean {
+            val params = windowParams ?: return false
+            when (event.action) {
+                MotionEvent.ACTION_DOWN -> {
+                    startX = event.rawX
+                    startY = event.rawY
+                    initialX = params.x
+                    initialY = params.y
+                    moved = false
+                    return true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val dx = (event.rawX - startX).toInt()
+                    val dy = (event.rawY - startY).toInt()
+                    if (kotlin.math.abs(dx) > dp(5) || kotlin.math.abs(dy) > dp(5)) moved = true
+                    if (moved) {
+                        params.x = (initialX - dx).coerceAtLeast(0)
+                        params.y = (initialY + dy).coerceAtLeast(0)
+                        overlay?.let { windowManager.updateViewLayout(it, params) }
+                    }
+                    return true
+                }
+                MotionEvent.ACTION_UP -> {
+                    if (!moved) toggleExpanded()
+                    view.performClick()
+                    return true
+                }
+            }
+            return true
+        }
+    }
+
+    override fun onDestroy() {
+        listener?.remove()
+        listener = null
+        overlay?.let { runCatching { windowManager.removeView(it) } }
+        overlay = null
+        getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putBoolean(KEY_OVERLAY_ENABLED, false).apply()
+        super.onDestroy()
+    }
+}
