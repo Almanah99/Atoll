@@ -261,7 +261,7 @@ private fun AtollApp(context: Context, notificationTarget: Pair<String, String>?
                 },
                 dismissButton = {
                     TextButton(onClick = {
-                        room = UUID.randomUUID().toString().replace("-", "").take(8).uppercase()
+                        room = UUID.randomUUID().toString().replace("-", "").take(16).uppercase()
                         roomInput = room
                         context.getSharedPreferences("atoll", Context.MODE_PRIVATE).edit().putString("room", room).apply()
                     }) { Text("Создать комнату") }
