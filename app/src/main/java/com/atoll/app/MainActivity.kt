@@ -19,13 +19,13 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.ChatBubbleOutline
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Send
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -83,7 +83,7 @@ private class AtollCloud {
                 if (error != null) { onError(error.localizedMessage ?: "Chat sync error"); return@addSnapshotListener }
                 onChange(snap?.documents.orEmpty().map { d ->
                     ChatMessage(d.id, d.getString("text").orEmpty(), d.getLong("sentAt") ?: 0L,
-                        d.getString("imageUrl"), d.getString("senderId").orEmpty(), d.get("readBy") as? List<String> ?: emptyList())
+                        d.getString("imageUrl"), d.getString("senderId").orEmpty(), (d.get("readBy") as? List<*>)?.filterIsInstance<String>() ?: emptyList())
                 }.also { list ->
                     list.filter { it.senderId != uid && uid !in it.readBy }.forEach { markMessageRead(room, order, it.id) }
                 })
@@ -203,7 +203,7 @@ private fun AtollApp(context: Context) {
                     Text(selected?.title ?: "Atoll")
                     Text("Комната $room · $status", style = MaterialTheme.typography.labelSmall)
                 } }, navigationIcon = {
-                    if (selected != null) IconButton(onClick = { selected = null }) { Icon(Icons.Default.ArrowBack, "Назад") }
+                    if (selected != null) IconButton(onClick = { selected = null }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Назад") }
                 }, actions = { TextButton(onClick = {
                     room = ""; selected = null; purchases = emptyList()
                     context.getSharedPreferences("atoll", Context.MODE_PRIVATE).edit().remove("room").apply()
@@ -349,7 +349,7 @@ private fun OrderChat(cloud: AtollCloud, room: String, order: Purchase, modifier
             OutlinedTextField(draft, { draft = it }, Modifier.weight(1f), placeholder = { Text("Сообщение…") }, maxLines = 4)
             IconButton(onClick = {
                 if (draft.isNotBlank()) { cloud.sendMessage(room, order.id, draft.trim()); draft = "" }
-            }, enabled = draft.isNotBlank()) { Icon(Icons.Default.Send, "Отправить") }
+            }, enabled = draft.isNotBlank()) { Icon(Icons.AutoMirrored.Filled.Send, "Отправить") }
         }
     }
     editingMessage?.let { message ->
