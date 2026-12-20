@@ -31,6 +31,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
@@ -243,6 +244,7 @@ private fun AtollApp(context: Context) {
 
 @Composable
 private fun OrderChat(cloud: AtollCloud, room: String, order: Purchase, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
     var messages by remember(order.id, room) { mutableStateOf(emptyList<ChatMessage>()) }
     var draft by remember(order.id) { mutableStateOf("") }
     var uploading by remember { mutableStateOf(false) }
