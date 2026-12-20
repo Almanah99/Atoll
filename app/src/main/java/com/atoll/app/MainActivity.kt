@@ -189,6 +189,7 @@ private fun AtollApp(context: Context, notificationTarget: Pair<String, String>?
     var room by remember { mutableStateOf(context.getSharedPreferences("atoll", Context.MODE_PRIVATE).getString("room", "").orEmpty()) }
     var roomInput by remember { mutableStateOf("") }
     var purchases by remember { mutableStateOf(emptyList<Purchase>()) }
+    var purchasesRoom by remember { mutableStateOf("") }
     var draft by remember { mutableStateOf("") }
     var selected by remember { mutableStateOf<Purchase?>(null) }
     var editingPurchase by remember { mutableStateOf<Purchase?>(null) }
@@ -217,7 +218,7 @@ private fun AtollApp(context: Context, notificationTarget: Pair<String, String>?
     DisposableEffect(cloud, room, ready) {
         var registration: ListenerRegistration? = null
         if (cloud != null && ready && room.isNotBlank()) {
-            registration = cloud.watchPurchases(room, { purchases = it; status = "Синхронизировано" }, { status = it })
+            registration = cloud.watchPurchases(room, { purchases = it; purchasesRoom = room; status = "Синхронизировано" }, { status = it })
         }
         onDispose { registration?.remove() }
     }
@@ -229,7 +230,7 @@ private fun AtollApp(context: Context, notificationTarget: Pair<String, String>?
                 room = target.first
                 context.getSharedPreferences("atoll", Context.MODE_PRIVATE).edit()
                     .putString("room", target.first).apply()
-            } else {
+            } else if (purchasesRoom == target.first) {
                 purchases.firstOrNull { it.id == target.second }?.let { item ->
                     selected = item
                     onNotificationTargetHandled()
