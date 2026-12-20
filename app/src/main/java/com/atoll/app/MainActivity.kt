@@ -200,6 +200,9 @@ private class AtollCloud {
 }
 
 class MainActivity : ComponentActivity() {
+    private val notificationPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { }
     private var notificationTarget by mutableStateOf<Pair<String, String>?>(null)
 
     private fun readNotificationTarget(intent: Intent?) {
@@ -216,8 +219,11 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-            registerForActivityResult(ActivityResultContracts.RequestPermission()) { }.launch(Manifest.permission.POST_NOTIFICATIONS)
+        if (NotificationPermissionPolicy.shouldRequest(
+                Build.VERSION.SDK_INT,
+                checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+            )) {
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
         readNotificationTarget(intent)
         setContent { AtollApp(this, notificationTarget) { notificationTarget = null } }
