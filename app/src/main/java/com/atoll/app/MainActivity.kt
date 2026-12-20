@@ -106,19 +106,19 @@ private class AtollCloud {
         db.collection("rooms").document(room).collection("orders").document(order)
             .collection("messages").document(messageId).delete()
     }
-    fun uploadImage(uri: Uri, onDone: (String?) -> Unit) {
-        val ref = storage.reference.child("chat-images/$uid/${UUID.randomUUID()}")
+    fun uploadImage(room: String, uri: Uri, onDone: (String?) -> Unit) {
+        val ref = storage.reference.child("rooms/$room/chat-images/$uid/${UUID.randomUUID()}")
         ref.putFile(uri).continueWithTask { task ->
             if (!task.isSuccessful) throw task.exception ?: IllegalStateException("Upload failed")
             ref.downloadUrl
         }.addOnSuccessListener { onDone(it.toString()) }.addOnFailureListener { onDone(null) }
     }
-    fun uploadBitmap(bitmap: Bitmap, onDone: (String?) -> Unit) {
+    fun uploadBitmap(room: String, bitmap: Bitmap, onDone: (String?) -> Unit) {
         val bytes = ByteArrayOutputStream().use { out ->
             bitmap.compress(Bitmap.CompressFormat.JPEG, 85, out)
             out.toByteArray()
         }
-        val ref = storage.reference.child("chat-images/$uid/${UUID.randomUUID()}.jpg")
+        val ref = storage.reference.child("rooms/$room/chat-images/$uid/${UUID.randomUUID()}.jpg")
         ref.putBytes(bytes).continueWithTask { task ->
             if (!task.isSuccessful) throw task.exception ?: IllegalStateException("Upload failed")
             ref.downloadUrl
@@ -250,7 +250,7 @@ private fun OrderChat(cloud: AtollCloud, room: String, order: Purchase, modifier
     val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { bitmap ->
         if (bitmap != null) {
             uploading = true
-            cloud.uploadBitmap(bitmap) { url ->
+            cloud.uploadBitmap(room, bitmap) { url ->
                 uploading = false
                 if (url != null) cloud.sendMessage(room, order.id, "", url) else error = "Не удалось загрузить фото"
             }
@@ -259,7 +259,7 @@ private fun OrderChat(cloud: AtollCloud, room: String, order: Purchase, modifier
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) {
             uploading = true
-            cloud.uploadImage(uri) { url ->
+            cloud.uploadImage(room, uri) { url ->
                 uploading = false
                 if (url != null) cloud.sendMessage(room, order.id, "", url) else error = "Не удалось загрузить фото"
             }
