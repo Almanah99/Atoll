@@ -10,12 +10,15 @@ async function sendRoomNotification(roomId, excludeUid, data) {
   const members = await db.collection("rooms").doc(roomId).collection("members").get();
   const tokenRefs = new Map();
 
-  for (const member of members.docs) {
-    if (member.id === excludeUid) continue;
-    const devices = await member.ref.collection("devices").get();
+  const eligibleMembers = members.docs.filter(member => member.id !== excludeUid);
+  const deviceSnapshots = await Promise.all(
+    eligibleMembers.map(member => member.ref.collection("devices").get())
+  );
+
+  for (const devices of deviceSnapshots) {
     for (const device of devices.docs) {
       const token = device.get("token");
-      if (!token) continue;
+      if (typeof token !== "string" || token.length === 0) continue;
       if (!tokenRefs.has(token)) tokenRefs.set(token, []);
       tokenRefs.get(token).push(device.ref);
     }
