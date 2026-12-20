@@ -186,8 +186,7 @@ class AtollOverlayService : Service() {
                     return true
                 }
                 MotionEvent.ACTION_UP -> {
-                    if (!moved) toggleExpanded()
-                    view.performClick()
+                    if (!moved) view.performClick()
                     return true
                 }
             }
