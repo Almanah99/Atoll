@@ -18,13 +18,11 @@ class AtollMessagingService : FirebaseMessagingService() {
         val prefs = getSharedPreferences("atoll", Context.MODE_PRIVATE)
         prefs.edit().putString("fcm_token", token).apply()
 
-        val auth = FirebaseAuth.getInstance()
-        if (auth.currentUser != null) {
-            registerToken(token, auth.currentUser!!.uid)
-        } else {
-            auth.signInAnonymously().addOnSuccessListener { result ->
-                result.user?.uid?.let { registerToken(token, it) }
-            }
+        // Do not create an anonymous account from the FCM service: it can race
+        // with MainActivity sign-in and register this device under a second UID.
+        // MainActivity registers the cached token after authentication and room selection.
+        FirebaseAuth.getInstance().currentUser?.uid?.let { uid ->
+            registerToken(token, uid)
         }
     }
 
