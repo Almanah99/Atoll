@@ -5,7 +5,7 @@ const {
   assertFails,
   assertSucceeds
 } = require("@firebase/rules-unit-testing");
-const { doc, setDoc, updateDoc, deleteDoc } = require("firebase/firestore");
+const { doc, setDoc, updateDoc, deleteDoc, getDoc } = require("firebase/firestore");
 const { ref, uploadBytes, deleteObject } = require("firebase/storage");
 
 let env;
@@ -65,7 +65,13 @@ test("only room members can read and write purchases; schema is restricted", asy
   await assertSucceeds(setDoc(purchase, valid));
   await assertFails(setDoc(purchase, { ...valid, admin: true }));
   await assertFails(deleteDoc(purchase));
-  await assertSucceeds(setDoc(purchase, { ...valid, done: true, updatedAt: Date.now() }));
+  await assertSucceeds(updateDoc(purchase, { done: true, updatedAt: Date.now(), changedBy: "alice" }));
+  await assertSucceeds(updateDoc(purchase, { title: "Oat milk", updatedAt: Date.now(), changedBy: "alice" }));
+  const afterIndependentUpdates = await getDoc(purchase);
+  if (afterIndependentUpdates.data().done !== true || afterIndependentUpdates.data().title !== "Oat milk") {
+    throw new Error("Field-specific purchase updates overwrote an unrelated field");
+  }
+  await assertFails(updateDoc(purchase, { done: false, title: "Unexpected", updatedAt: Date.now(), changedBy: "alice" }));
 });
 
 test("chat messages enforce sender identity, edit/delete ownership and read receipts", async () => {
