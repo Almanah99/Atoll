@@ -45,6 +45,10 @@ private class AtollCloud {
         if (auth.currentUser != null) onReady(true)
         else auth.signInAnonymously().addOnCompleteListener { onReady(it.isSuccessful) }
     }
+    fun ensureMember(room: String) {
+        db.collection("rooms").document(room).collection("members").document(uid)
+            .set(mapOf("joinedAt" to System.currentTimeMillis()), SetOptions.merge())
+    }
     fun watchPurchases(room: String, onChange: (List<Purchase>) -> Unit, onError: (String) -> Unit): ListenerRegistration =
         db.collection("rooms").document(room).collection("purchases").addSnapshotListener { snap, error ->
             if (error != null) { onError(error.localizedMessage ?: "Firestore error"); return@addSnapshotListener }
@@ -103,6 +107,9 @@ private fun AtollApp(context: Context) {
 
     LaunchedEffect(cloud) {
         if (cloud != null) cloud.signIn { ok -> ready = ok; status = if (ok) "Firebase подключён" else "Ошибка входа Firebase" }
+    }
+    LaunchedEffect(cloud, room, ready) {
+        if (cloud != null && ready && room.isNotBlank()) cloud.ensureMember(room)
     }
     DisposableEffect(cloud, room, ready) {
         var registration: ListenerRegistration? = null
