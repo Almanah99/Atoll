@@ -35,13 +35,14 @@ import coil.compose.AsyncImage
 import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.ListenerRegistration
 import com.google.firebase.firestore.SetOptions
 import com.google.firebase.storage.FirebaseStorage
 import java.util.UUID
 
 data class Purchase(val id: String, val title: String, val done: Boolean = false)
-data class ChatMessage(val id: String, val text: String, val sentAt: Long, val imageUrl: String? = null, val senderId: String = "")
+data class ChatMessage(val id: String, val text: String, val sentAt: Long, val imageUrl: String? = null, val senderId: String = "", val readBy: List<String> = emptyList())
 
 private class AtollCloud {
     private val db = FirebaseFirestore.getInstance()
@@ -79,7 +80,9 @@ private class AtollCloud {
                 if (error != null) { onError(error.localizedMessage ?: "Chat sync error"); return@addSnapshotListener }
                 onChange(snap?.documents.orEmpty().map { d ->
                     ChatMessage(d.id, d.getString("text").orEmpty(), d.getLong("sentAt") ?: 0L,
-                        d.getString("imageUrl"), d.getString("senderId").orEmpty())
+                        d.getString("imageUrl"), d.getString("senderId").orEmpty(), d.get("readBy") as? List<String> ?: emptyList())
+                }.also { list ->
+                    list.filter { it.senderId != uid && uid !in it.readBy }.forEach { markMessageRead(room, order, it.id) }
                 })
             }
     fun sendMessage(room: String, order: String, text: String, imageUrl: String? = null) {
@@ -88,6 +91,11 @@ private class AtollCloud {
             .collection("messages").document(id).set(mapOf(
                 "text" to text, "imageUrl" to imageUrl, "sentAt" to System.currentTimeMillis(), "senderId" to uid
             ))
+    }
+    fun markMessageRead(room: String, order: String, messageId: String) {
+        db.collection("rooms").document(room).collection("orders").document(order)
+            .collection("messages").document(messageId)
+            .update("readBy", FieldValue.arrayUnion(uid))
     }
     fun editMessage(room: String, order: String, messageId: String, text: String) {
         db.collection("rooms").document(room).collection("orders").document(order)
@@ -293,8 +301,16 @@ private fun OrderChat(cloud: AtollCloud, room: String, order: Purchase, modifier
                                 modifier = Modifier.fillMaxWidth().heightIn(max = 240.dp)
                             )
                             if (message.text.isNotBlank()) Text(message.text)
-                            Text(java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date(message.sentAt)),
-                                style = MaterialTheme.typography.labelSmall, modifier = Modifier.align(Alignment.End))
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                modifier = Modifier.align(Alignment.End)) {
+                                Text(java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date(message.sentAt)),
+                                    style = MaterialTheme.typography.labelSmall)
+                                if (message.senderId == cloud.uid) Text(
+                                    if (message.readBy.any { it != message.senderId }) "✓✓" else "✓",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (message.readBy.any { it != message.senderId }) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                         }
                     }
                     if (message.senderId == cloud.uid) {
