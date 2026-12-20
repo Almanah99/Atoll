@@ -58,7 +58,12 @@ class AtollOverlayService : Service() {
         getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putBoolean(KEY_OVERLAY_ENABLED, true).apply()
         listener?.remove()
-        createOverlay()
+        if (!createOverlay()) {
+            getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                .putBoolean(KEY_OVERLAY_ENABLED, false).apply()
+            stopSelf()
+            return START_NOT_STICKY
+        }
         listener = FirebaseFirestore.getInstance()
             .collection("rooms").document(room).collection("purchases")
             .addSnapshotListener(com.google.firebase.firestore.MetadataChanges.INCLUDE) { snapshot, error ->
@@ -109,7 +114,7 @@ class AtollOverlayService : Service() {
         }
     }
 
-    private fun createOverlay() {
+    private fun createOverlay(): Boolean {
         // A recreated service always starts collapsed; the first tap must expand it.
         expanded = false
         overlay?.let { runCatching { windowManager.removeView(it) } }
@@ -172,7 +177,14 @@ class AtollOverlayService : Service() {
         }
         windowParams = params
         overlay = panel
-        windowManager.addView(panel, params)
+        return runCatching {
+            windowManager.addView(panel, params)
+            true
+        }.getOrElse {
+            overlay = null
+            windowParams = null
+            false
+        }
     }
 
     private fun renderPurchases(
