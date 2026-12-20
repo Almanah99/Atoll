@@ -69,7 +69,7 @@ class AtollOverlayService : Service() {
                     renderPurchases(items)
                 }
             }
-        return START_NOT_STICKY
+        return START_STICKY
     }
 
     private fun startAsForegroundService() {
