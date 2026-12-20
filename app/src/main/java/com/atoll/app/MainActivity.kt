@@ -24,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
 import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
@@ -221,7 +222,11 @@ private fun OrderChat(cloud: AtollCloud, room: String, order: Purchase, modifier
                     Surface(color = if (message.senderId == cloud.uid) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
                         shape = RoundedCornerShape(18.dp), modifier = Modifier.widthIn(max = 300.dp)) {
                         Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
-                            if (message.imageUrl != null) Text("📷 Фото: " + message.imageUrl, color = MaterialTheme.colorScheme.onSurface)
+                            if (message.imageUrl != null) AsyncImage(
+                                model = message.imageUrl,
+                                contentDescription = "Вложенное фото",
+                                modifier = Modifier.fillMaxWidth().heightIn(max = 240.dp)
+                            )
                             if (message.text.isNotBlank()) Text(message.text)
                             Text(java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date(message.sentAt)),
                                 style = MaterialTheme.typography.labelSmall, modifier = Modifier.align(Alignment.End))
