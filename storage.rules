@@ -10,10 +10,12 @@ service firebase.storage {
     }
     match /rooms/{roomId}/chat-images/{uid}/{fileName} {
       allow read: if isRoomMember(roomId);
-      allow write: if isRoomMember(roomId)
+      allow create, update: if isRoomMember(roomId)
         && request.auth.uid == uid
+        && request.resource != null
         && request.resource.size < 10 * 1024 * 1024
         && request.resource.contentType.matches('image/.*');
+      allow delete: if isRoomMember(roomId) && request.auth.uid == uid;
     }
   }
 }
