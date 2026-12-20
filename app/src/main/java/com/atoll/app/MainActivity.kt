@@ -45,6 +45,7 @@ import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.ListenerRegistration
 import com.google.firebase.firestore.SetOptions
 import com.google.firebase.storage.FirebaseStorage
+import com.google.firebase.storage.StorageMetadata
 import java.util.UUID
 
 data class Purchase(val id: String, val title: String, val done: Boolean = false)
@@ -165,9 +166,24 @@ private class AtollCloud {
         db.collection("rooms").document(room).collection("orders").document(order)
             .collection("messages").document(messageId).delete()
     }
-    fun uploadImage(room: String, uri: Uri, onDone: (String?) -> Unit) {
+    fun uploadImage(context: Context, room: String, uri: Uri, onDone: (String?) -> Unit) {
+        val contentType = when (context.contentResolver.getType(uri)?.lowercase()) {
+            "image/jpg" -> "image/jpeg"
+            else -> context.contentResolver.getType(uri)?.lowercase()
+        }
+        val allowedTypes = setOf("image/jpeg", "image/png", "image/webp", "image/heic", "image/heif")
+        if (contentType !in allowedTypes) {
+            onDone(null)
+            return
+        }
+        val size = runCatching { context.contentResolver.openAssetFileDescriptor(uri, "r")?.use { it.length } }.getOrNull()
+        if (size != null && size >= 10L * 1024L * 1024L) {
+            onDone(null)
+            return
+        }
+        val metadata = StorageMetadata.Builder().setContentType(contentType!!).build()
         val ref = storage.reference.child("rooms/$room/chat-images/$uid/${UUID.randomUUID()}")
-        ref.putFile(uri).continueWithTask { task ->
+        ref.putFile(uri, metadata).continueWithTask { task ->
             if (!task.isSuccessful) throw task.exception ?: IllegalStateException("Upload failed")
             ref.downloadUrl
         }.addOnSuccessListener { onDone(it.toString()) }.addOnFailureListener { onDone(null) }
@@ -177,8 +193,10 @@ private class AtollCloud {
             bitmap.compress(Bitmap.CompressFormat.JPEG, 85, out)
             out.toByteArray()
         }
+        if (bytes.size >= 10 * 1024 * 1024) { onDone(null); return }
+        val metadata = StorageMetadata.Builder().setContentType("image/jpeg").build()
         val ref = storage.reference.child("rooms/$room/chat-images/$uid/${UUID.randomUUID()}.jpg")
-        ref.putBytes(bytes).continueWithTask { task ->
+        ref.putBytes(bytes, metadata).continueWithTask { task ->
             if (!task.isSuccessful) throw task.exception ?: IllegalStateException("Upload failed")
             ref.downloadUrl
         }.addOnSuccessListener { onDone(it.toString()) }.addOnFailureListener { onDone(null) }
@@ -432,18 +450,18 @@ private fun OrderChat(cloud: AtollCloud, room: String, order: Purchase, modifier
         cameraPhotoUri = null
         if (success && uri != null) {
             uploading = true
-            cloud.uploadImage(room, uri) { url ->
+            cloud.uploadImage(context, room, uri) { url ->
                 uploading = false
-                if (url != null) cloud.sendMessage(room, order.id, "", url) else error = "Не удалось загрузить фото"
+                if (url != null) cloud.sendMessage(room, order.id, "", url) else error = "Не удалось загрузить фото. Проверьте формат и размер (до 10 МБ)."
             }
         }
     }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) {
             uploading = true
-            cloud.uploadImage(room, uri) { url ->
+            cloud.uploadImage(context, room, uri) { url ->
                 uploading = false
-                if (url != null) cloud.sendMessage(room, order.id, "", url) else error = "Не удалось загрузить фото"
+                if (url != null) cloud.sendMessage(room, order.id, "", url) else error = "Не удалось загрузить фото. Проверьте формат и размер (до 10 МБ)."
             }
         }
     }
