@@ -19,6 +19,8 @@ internal object ImageUploadPolicy {
     fun isAllowedMimeType(value: String?): Boolean =
         value != null && value in allowedMimeTypes
 
+    // Android content providers may report UNKNOWN_LENGTH (-1).
+    // Unknown sizes are allowed here; Firebase Storage rules enforce the hard limit.
     fun isAllowedSize(bytes: Long): Boolean =
-        bytes >= 0L && bytes < MAX_BYTES
+        bytes == -1L || (bytes >= 0L && bytes < MAX_BYTES)
 }

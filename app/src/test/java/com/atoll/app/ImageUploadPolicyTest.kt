@@ -25,10 +25,12 @@ class ImageUploadPolicyTest {
     }
 
     @Test
-    fun enforcesStrictTenMegabyteLimit() {
+    fun enforcesStrictTenMegabyteLimitAndAllowsUnknownLength() {
         assertTrue(ImageUploadPolicy.isAllowedSize(1L))
         assertTrue(ImageUploadPolicy.isAllowedSize(ImageUploadPolicy.MAX_BYTES - 1L))
         assertFalse(ImageUploadPolicy.isAllowedSize(ImageUploadPolicy.MAX_BYTES))
-        assertFalse(ImageUploadPolicy.isAllowedSize(-1L))
+        assertFalse(ImageUploadPolicy.isAllowedSize(ImageUploadPolicy.MAX_BYTES + 1L))
+        assertTrue(ImageUploadPolicy.isAllowedSize(-1L))
+        assertFalse(ImageUploadPolicy.isAllowedSize(-2L))
     }
 }
