@@ -9,7 +9,6 @@ import android.widget.Toast
 import android.graphics.Bitmap
 import java.io.ByteArrayOutputStream
 import android.content.pm.PackageManager
-import android.net.Uri
 import androidx.core.content.FileProvider
 import java.io.File
 import android.os.Build
