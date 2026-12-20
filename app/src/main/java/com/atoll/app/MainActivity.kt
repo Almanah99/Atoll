@@ -333,4 +333,18 @@ private fun OrderChat(cloud: AtollCloud, room: String, order: Purchase, modifier
             }, enabled = draft.isNotBlank()) { Icon(Icons.Default.Send, "Отправить") }
         }
     }
+    editingMessage?.let { message ->
+        AlertDialog(
+            onDismissRequest = { editingMessage = null },
+            title = { Text("Изменить сообщение") },
+            text = { OutlinedTextField(editDraft, { editDraft = it }, label = { Text("Сообщение") }, minLines = 2) },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (editDraft.isNotBlank()) cloud.editMessage(room, order.id, message.id, editDraft.trim())
+                    editingMessage = null
+                }) { Text("Сохранить") }
+            },
+            dismissButton = { TextButton(onClick = { editingMessage = null }) { Text("Отмена") } }
+        )
+    }
 }
