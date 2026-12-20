@@ -237,7 +237,7 @@ private fun AtollApp(context: Context) {
             }
         }
     }
-    editingMessage?.let { message ->
+}    editingMessage?.let { message ->
         AlertDialog(
             onDismissRequest = { editingMessage = null },
             title = { Text("Изменить сообщение") },
@@ -251,7 +251,7 @@ private fun AtollApp(context: Context) {
             dismissButton = { TextButton(onClick = { editingMessage = null }) { Text("Отмена") } }
         )
     }
-}
+
 
 @Composable
 private fun OrderChat(cloud: AtollCloud, room: String, order: Purchase, modifier: Modifier = Modifier) {
