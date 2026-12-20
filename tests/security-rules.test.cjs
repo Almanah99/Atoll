@@ -126,6 +126,16 @@ test("storage accepts room-member images and rejects outsiders and non-images", 
     { contentType: "text/plain" }
   ));
   await assertFails(uploadBytes(
+    ref(aliceStorage, `rooms/${roomId}/chat-images/alice/vector.svg`),
+    image,
+    { contentType: "image/svg+xml" }
+  ));
+  await assertFails(uploadBytes(
+    ref(aliceStorage, `rooms/${roomId}/chat-images/alice/oversized.jpg`),
+    new Uint8Array(10 * 1024 * 1024 + 1),
+    { contentType: "image/jpeg" }
+  ));
+  await assertFails(uploadBytes(
     ref(aliceStorage, `rooms/${roomId}/chat-images/bob/foreign.png`),
     image,
     { contentType: "image/png" }
