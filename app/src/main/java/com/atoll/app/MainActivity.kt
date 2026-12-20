@@ -167,17 +167,13 @@ private class AtollCloud {
             .collection("messages").document(messageId).delete()
     }
     fun uploadImage(context: Context, room: String, uri: Uri, onDone: (String?) -> Unit) {
-        val contentType = when (context.contentResolver.getType(uri)?.lowercase()) {
-            "image/jpg" -> "image/jpeg"
-            else -> context.contentResolver.getType(uri)?.lowercase()
-        }
-        val allowedTypes = setOf("image/jpeg", "image/png", "image/webp", "image/heic", "image/heif")
-        if (contentType == null || contentType !in allowedTypes) {
+        val contentType = ImageUploadPolicy.normalizeMimeType(context.contentResolver.getType(uri))
+        if (!ImageUploadPolicy.isAllowedMimeType(contentType)) {
             onDone(null)
             return
         }
         val size = runCatching { context.contentResolver.openAssetFileDescriptor(uri, "r")?.use { it.length } }.getOrNull()
-        if (size != null && size >= 10L * 1024L * 1024L) {
+        if (size != null && !ImageUploadPolicy.isAllowedSize(size)) {
             onDone(null)
             return
         }
@@ -193,7 +189,7 @@ private class AtollCloud {
             bitmap.compress(Bitmap.CompressFormat.JPEG, 85, out)
             out.toByteArray()
         }
-        if (bytes.size >= 10 * 1024 * 1024) { onDone(null); return }
+        if (!ImageUploadPolicy.isAllowedSize(bytes.size.toLong())) { onDone(null); return }
         val metadata = StorageMetadata.Builder().setContentType("image/jpeg").build()
         val ref = storage.reference.child("rooms/$room/chat-images/$uid/${UUID.randomUUID()}.jpg")
         ref.putBytes(bytes, metadata).continueWithTask { task ->
