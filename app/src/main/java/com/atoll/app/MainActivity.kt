@@ -61,10 +61,18 @@ private class AtollCloud {
         else auth.signInAnonymously().addOnCompleteListener { onReady(it.isSuccessful) }
     }
     fun ensureMember(room: String, onReady: () -> Unit, onError: (String) -> Unit) {
-        db.collection("rooms").document(room).collection("members").document(uid)
-            .set(mapOf("joinedAt" to System.currentTimeMillis()), SetOptions.merge())
-            .addOnSuccessListener { onReady() }
-            .addOnFailureListener { onError("Не удалось войти в комнату: ${it.localizedMessage ?: "ошибка Firebase"}") }
+        val memberRef = db.collection("rooms").document(room).collection("members").document(uid)
+        memberRef.get()
+            .addOnSuccessListener { snapshot ->
+                if (snapshot.exists()) {
+                    onReady()
+                } else {
+                    memberRef.set(mapOf("joinedAt" to System.currentTimeMillis()))
+                        .addOnSuccessListener { onReady() }
+                        .addOnFailureListener { onError("Не удалось войти в комнату: ${it.localizedMessage ?: "ошибка Firebase"}") }
+                }
+            }
+            .addOnFailureListener { onError("Не удалось проверить комнату: ${it.localizedMessage ?: "ошибка Firebase"}") }
     }
     fun registerDevice(room: String, token: String, onError: (String) -> Unit) {
         val devices = db.collection("rooms").document(room).collection("members").document(uid)
