@@ -77,6 +77,9 @@ private class AtollCloud {
         db.collection("rooms").document(room).collection("purchases").document(item.id)
             .set(mapOf("title" to item.title, "done" to item.done, "updatedAt" to System.currentTimeMillis(), "changedBy" to uid), SetOptions.merge())
     }
+    fun deletePurchase(room: String, purchaseId: String) {
+        db.collection("rooms").document(room).collection("purchases").document(purchaseId).delete()
+    }
     fun watchMessages(room: String, order: String, onChange: (List<ChatMessage>) -> Unit, onError: (String) -> Unit): ListenerRegistration =
         db.collection("rooms").document(room).collection("orders").document(order).collection("messages")
             .orderBy("sentAt").addSnapshotListener { snap, error ->
@@ -149,6 +152,9 @@ private fun AtollApp(context: Context) {
     var purchases by remember { mutableStateOf(emptyList<Purchase>()) }
     var draft by remember { mutableStateOf("") }
     var selected by remember { mutableStateOf<Purchase?>(null) }
+    var editingPurchase by remember { mutableStateOf<Purchase?>(null) }
+    var editPurchaseTitle by remember { mutableStateOf("") }
+    var deletingPurchase by remember { mutableStateOf<Purchase?>(null) }
     var status by remember { mutableStateOf(if (cloudAvailable) "Подключение…" else "Добавьте app/google-services.json") }
     var ready by remember { mutableStateOf(false) }
 
@@ -230,6 +236,21 @@ private fun AtollApp(context: Context) {
                                         Text(item.title, Modifier.weight(1f),
                                             textDecoration = if (item.done) TextDecoration.LineThrough else TextDecoration.None)
                                         IconButton(onClick = { selected = item }) { Icon(Icons.Default.ChatBubbleOutline, "Чат") }
+                                        var menuExpanded by remember(item.id) { mutableStateOf(false) }
+                                        Box {
+                                            IconButton(onClick = { menuExpanded = true }) { Icon(Icons.Default.MoreVert, "Действия") }
+                                            DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                                                DropdownMenuItem(text = { Text("Изменить") }, onClick = {
+                                                    editingPurchase = item
+                                                    editPurchaseTitle = item.title
+                                                    menuExpanded = false
+                                                })
+                                                DropdownMenuItem(text = { Text("Удалить") }, onClick = {
+                                                    deletingPurchase = item
+                                                    menuExpanded = false
+                                                })
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -238,6 +259,34 @@ private fun AtollApp(context: Context) {
                 } else if (cloud != null && ready) OrderChat(cloud, room, selected!!, Modifier.padding(padding))
                 else Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) { Text(status) }
             }
+        }
+        editingPurchase?.let { item ->
+            AlertDialog(
+                onDismissRequest = { editingPurchase = null },
+                title = { Text("Изменить покупку") },
+                text = { OutlinedTextField(editPurchaseTitle, { editPurchaseTitle = it }, label = { Text("Название") }, singleLine = true) },
+                confirmButton = {
+                    TextButton(onClick = {
+                        if (editPurchaseTitle.isNotBlank()) cloud?.savePurchase(room, item.copy(title = editPurchaseTitle.trim()))
+                        editingPurchase = null
+                    }) { Text("Сохранить") }
+                },
+                dismissButton = { TextButton(onClick = { editingPurchase = null }) { Text("Отмена") } }
+            )
+        }
+        deletingPurchase?.let { item ->
+            AlertDialog(
+                onDismissRequest = { deletingPurchase = null },
+                title = { Text("Удалить покупку?") },
+                text = { Text(item.title) },
+                confirmButton = {
+                    TextButton(onClick = {
+                        cloud?.deletePurchase(room, item.id)
+                        deletingPurchase = null
+                    }) { Text("Удалить") }
+                },
+                dismissButton = { TextButton(onClick = { deletingPurchase = null }) { Text("Отмена") } }
+            )
         }
     }
 }
