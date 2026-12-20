@@ -1,12 +1,17 @@
 package com.atoll.app
 
 import android.app.Service
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
 import android.os.IBinder
+import android.os.Build
+import androidx.core.app.NotificationCompat
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -47,6 +52,7 @@ class AtollOverlayService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
+        startAsForegroundService()
         getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putBoolean(KEY_OVERLAY_ENABLED, true).apply()
         listener?.remove()
@@ -64,6 +70,33 @@ class AtollOverlayService : Service() {
                 }
             }
         return START_NOT_STICKY
+    }
+
+    private fun startAsForegroundService() {
+        val channelId = "atoll_overlay"
+        val manager = getSystemService(NotificationManager::class.java)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            manager.createNotificationChannel(
+                NotificationChannel(channelId, "Плавающий остров Atoll", NotificationManager.IMPORTANCE_LOW)
+            )
+        }
+        val openApp = PendingIntent.getActivity(
+            this, 20, Intent(this, MainActivity::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val notification = NotificationCompat.Builder(this, channelId)
+            .setSmallIcon(android.R.drawable.ic_menu_view)
+            .setContentTitle("Atoll — остров активен")
+            .setContentText("Список покупок обновляется в реальном времени")
+            .setContentIntent(openApp)
+            .setOngoing(true)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .build()
+        if (Build.VERSION.SDK_INT >= 34) {
+            startForeground(20, notification, android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+        } else {
+            startForeground(20, notification)
+        }
     }
 
     private fun createOverlay() {
@@ -201,6 +234,7 @@ class AtollOverlayService : Service() {
         overlay = null
         getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putBoolean(KEY_OVERLAY_ENABLED, false).apply()
+        stopForeground(STOP_FOREGROUND_REMOVE)
         super.onDestroy()
     }
 }
