@@ -31,6 +31,23 @@ test("members can join as themselves but cannot create another member", async ()
 
   const aliceMember = doc(alice, `rooms/${roomId}/members/alice`);
   await assertSucceeds(setDoc(aliceMember, { joinedAt: Date.now() }));
+  await assertFails(setDoc(aliceMember, { joinedAt: Date.now(), role: "admin" }));
+  await assertFails(setDoc(aliceMember, { joinedAt: "now" }));
+  await assertFails(setDoc(aliceMember, { joinedAt: Date.now() + 1 }));
+  await assertFails(deleteDoc(aliceMember));
+  await assertFails(setDoc(doc(alice, `rooms/${roomId}/members/alice/devices/device1`), {
+    token: "fcm-token",
+    updatedAt: Date.now(),
+    extra: true
+  }));
+  await assertSucceeds(setDoc(doc(alice, `rooms/${roomId}/members/alice/devices/device1`), {
+    token: "fcm-token",
+    updatedAt: Date.now()
+  }));
+  await assertFails(setDoc(doc(bobMember, "devices/device1"), {
+    token: "spoofed",
+    updatedAt: Date.now()
+  }));
 });
 
 test("only room members can read and write purchases; schema is restricted", async () => {
