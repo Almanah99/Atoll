@@ -22,6 +22,7 @@ import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.ChatBubbleOutline
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.PhotoCamera
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -87,6 +88,15 @@ private class AtollCloud {
             .collection("messages").document(id).set(mapOf(
                 "text" to text, "imageUrl" to imageUrl, "sentAt" to System.currentTimeMillis(), "senderId" to uid
             ))
+    }
+    fun editMessage(room: String, order: String, messageId: String, text: String) {
+        db.collection("rooms").document(room).collection("orders").document(order)
+            .collection("messages").document(messageId)
+            .update(mapOf("text" to text, "editedAt" to System.currentTimeMillis()))
+    }
+    fun deleteMessage(room: String, order: String, messageId: String) {
+        db.collection("rooms").document(room).collection("orders").document(order)
+            .collection("messages").document(messageId).delete()
     }
     fun uploadImage(uri: Uri, onDone: (String?) -> Unit) {
         val ref = storage.reference.child("chat-images/$uid/${UUID.randomUUID()}")
@@ -219,6 +229,20 @@ private fun AtollApp(context: Context) {
             }
         }
     }
+    editingMessage?.let { message ->
+        AlertDialog(
+            onDismissRequest = { editingMessage = null },
+            title = { Text("Изменить сообщение") },
+            text = { OutlinedTextField(editDraft, { editDraft = it }, label = { Text("Сообщение") }, minLines = 2) },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (editDraft.isNotBlank()) cloud.editMessage(room, order.id, message.id, editDraft.trim())
+                    editingMessage = null
+                }) { Text("Сохранить") }
+            },
+            dismissButton = { TextButton(onClick = { editingMessage = null }) { Text("Отмена") } }
+        )
+    }
 }
 
 @Composable
@@ -227,6 +251,8 @@ private fun OrderChat(cloud: AtollCloud, room: String, order: Purchase, modifier
     var draft by remember(order.id) { mutableStateOf("") }
     var uploading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
+    var editingMessage by remember { mutableStateOf<ChatMessage?>(null) }
+    var editDraft by remember { mutableStateOf("") }
     val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { bitmap ->
         if (bitmap != null) {
             uploading = true
@@ -256,7 +282,8 @@ private fun OrderChat(cloud: AtollCloud, room: String, order: Purchase, modifier
             Text("Начните обсуждение этой заметки", color = MaterialTheme.colorScheme.onSurfaceVariant)
         } else LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(messages, key = { it.id }) { message ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = if (message.senderId == cloud.uid) Arrangement.End else Arrangement.Start) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = if (message.senderId == cloud.uid) Arrangement.End else Arrangement.Start) {
                     Surface(color = if (message.senderId == cloud.uid) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
                         shape = RoundedCornerShape(18.dp), modifier = Modifier.widthIn(max = 300.dp)) {
                         Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
@@ -268,6 +295,29 @@ private fun OrderChat(cloud: AtollCloud, room: String, order: Purchase, modifier
                             if (message.text.isNotBlank()) Text(message.text)
                             Text(java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date(message.sentAt)),
                                 style = MaterialTheme.typography.labelSmall, modifier = Modifier.align(Alignment.End))
+                        }
+                    }
+                    if (message.senderId == cloud.uid) {
+                        var menuExpanded by remember(message.id) { mutableStateOf(false) }
+                        Box {
+                            IconButton(onClick = { menuExpanded = true }) { Icon(Icons.Default.MoreVert, "Действия") }
+                            DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                                if (message.text.isNotBlank()) DropdownMenuItem(
+                                    text = { Text("Изменить") },
+                                    onClick = {
+                                        editingMessage = message
+                                        editDraft = message.text
+                                        menuExpanded = false
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Удалить") },
+                                    onClick = {
+                                        cloud.deleteMessage(room, order.id, message.id)
+                                        menuExpanded = false
+                                    }
+                                )
+                            }
                         }
                     }
                 }
