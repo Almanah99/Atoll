@@ -28,8 +28,7 @@ service cloud.firestore {
         && request.resource.data.changedBy == request.auth.uid
         && request.resource.data.title is string
         && request.resource.data.done is bool;
-      allow delete: if isMember(roomId)
-        && resource.data.changedBy == request.auth.uid;
+      allow delete: if isMember(roomId);
     }
 
     match /rooms/{roomId}/orders/{orderId}/messages/{messageId} {
