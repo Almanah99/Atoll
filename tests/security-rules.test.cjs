@@ -6,7 +6,7 @@ const {
   assertSucceeds
 } = require("@firebase/rules-unit-testing");
 const { doc, setDoc, updateDoc, deleteDoc, getDoc } = require("firebase/firestore");
-const { ref, uploadBytes, downloadBytes, deleteObject } = require("firebase/storage");
+const { ref, uploadBytes, getBytes, deleteObject } = require("firebase/storage");
 
 let env;
 const projectId = "demo-atoll-rules";
@@ -118,8 +118,8 @@ test("storage accepts room-member images and rejects outsiders and non-images", 
     image,
     { contentType: "image/png" }
   ));
-  await assertSucceeds(downloadBytes(ref(aliceStorage, `rooms/${roomId}/chat-images/alice/test.png`)));
-  await assertFails(downloadBytes(ref(outsiderStorage, `rooms/${roomId}/chat-images/alice/test.png`)));
+  await assertSucceeds(getBytes(ref(aliceStorage, `rooms/${roomId}/chat-images/alice/test.png`)));
+  await assertFails(getBytes(ref(outsiderStorage, `rooms/${roomId}/chat-images/alice/test.png`)));
   await assertFails(uploadBytes(
     ref(outsiderStorage, `rooms/${roomId}/chat-images/outsider/test.png`),
     image,
