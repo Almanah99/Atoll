@@ -224,8 +224,10 @@ private fun AtollApp(context: Context) {
                         }
                     }) { Text("Остров") }
                     TextButton(onClick = {
+                    context.getSharedPreferences("atoll", Context.MODE_PRIVATE).edit()
+                        .putBoolean("overlay_enabled", false).remove("room").apply()
+                    context.stopService(Intent(context, AtollOverlayService::class.java))
                     room = ""; selected = null; purchases = emptyList()
-                    context.getSharedPreferences("atoll", Context.MODE_PRIVATE).edit().remove("room").apply()
                 }) { Text("Сменить") }
                 }, colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background))
             }, floatingActionButton = {
