@@ -5,14 +5,7 @@ const { getMessaging } = require("firebase-admin/messaging");
 
 initializeApp();
 
-function notificationText(value, fallback, maxLength = 180) {
-  if (typeof value !== "string") return fallback;
-  const normalized = value.replace(/\\s+/g, " ").trim();
-  if (!normalized) return fallback;
-  return normalized.length > maxLength
-    ? normalized.slice(0, maxLength - 1) + "…"
-    : normalized;
-}
+const { notificationText } = require("./notification-text");
 
 async function sendRoomNotification(roomId, excludeUid, data) {
   const db = getFirestore();
