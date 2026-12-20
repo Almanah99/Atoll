@@ -12,7 +12,7 @@ class AtollBootReceiver : BroadcastReceiver() {
         val prefs = context.getSharedPreferences("atoll", Context.MODE_PRIVATE)
         val room = prefs.getString("room", "").orEmpty()
         val enabled = prefs.getBoolean("overlay_enabled", false)
-        if (enabled && room.isNotBlank() && Settings.canDrawOverlays(context)) {
+        if (OverlayStartupPolicy.shouldRestore(enabled, room, Settings.canDrawOverlays(context))) {
             val service = Intent(context, AtollOverlayService::class.java)
                 .putExtra(AtollOverlayService.EXTRA_ROOM, room)
             runCatching { ContextCompat.startForegroundService(context, service) }

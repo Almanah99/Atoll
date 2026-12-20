@@ -48,7 +48,9 @@ class AtollOverlayService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         room = intent?.getStringExtra(EXTRA_ROOM)
             ?: getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("room", "").orEmpty()
-        if (room.isBlank() || !android.provider.Settings.canDrawOverlays(this)) {
+        if (!OverlayStartupPolicy.canStart(room, android.provider.Settings.canDrawOverlays(this))) {
+            getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                .putBoolean(KEY_OVERLAY_ENABLED, false).apply()
             stopSelf()
             return START_NOT_STICKY
         }
@@ -108,6 +110,8 @@ class AtollOverlayService : Service() {
     }
 
     private fun createOverlay() {
+        // A recreated service always starts collapsed; the first tap must expand it.
+        expanded = false
         overlay?.let { runCatching { windowManager.removeView(it) } }
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
