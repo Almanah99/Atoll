@@ -6,7 +6,7 @@ const {
   assertSucceeds
 } = require("@firebase/rules-unit-testing");
 const { doc, setDoc, updateDoc, deleteDoc, getDoc } = require("firebase/firestore");
-const { ref, uploadBytes, deleteObject } = require("firebase/storage");
+const { ref, uploadBytes, downloadBytes, deleteObject } = require("firebase/storage");
 
 let env;
 const projectId = "demo-atoll-rules";
@@ -109,12 +109,17 @@ test("storage accepts room-member images and rejects outsiders and non-images", 
   const aliceStorage = env.authenticatedContext("alice").storage();
   const outsiderStorage = env.authenticatedContext("outsider").storage();
   const image = new Uint8Array([137, 80, 78, 71]);
+  await env.withSecurityRulesDisabled(async context => {
+    await setDoc(doc(context.firestore(), `rooms/${roomId}/members/alice`), { joinedAt: Date.now() });
+  });
 
   await assertSucceeds(uploadBytes(
     ref(aliceStorage, `rooms/${roomId}/chat-images/alice/test.png`),
     image,
     { contentType: "image/png" }
   ));
+  await assertSucceeds(downloadBytes(ref(aliceStorage, `rooms/${roomId}/chat-images/alice/test.png`)));
+  await assertFails(downloadBytes(ref(outsiderStorage, `rooms/${roomId}/chat-images/alice/test.png`)));
   await assertFails(uploadBytes(
     ref(outsiderStorage, `rooms/${roomId}/chat-images/outsider/test.png`),
     image,
