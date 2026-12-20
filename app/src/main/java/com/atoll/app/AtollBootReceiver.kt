@@ -8,7 +8,7 @@ import androidx.core.content.ContextCompat
 
 class AtollBootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
-        if (intent?.action != Intent.ACTION_BOOT_COMPLETED) return
+        if (intent?.action != Intent.ACTION_BOOT_COMPLETED && intent?.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
         val prefs = context.getSharedPreferences("atoll", Context.MODE_PRIVATE)
         val room = prefs.getString("room", "").orEmpty()
         val enabled = prefs.getBoolean("overlay_enabled", false)
