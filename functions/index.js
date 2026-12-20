@@ -1,79 +1,94 @@
-const { onDocumentCreated } = require("firebase-functions/v2/firestore");
+const { onDocumentCreated, onDocumentWritten } = require("firebase-functions/v2/firestore");
 const { initializeApp } = require("firebase-admin/app");
 const { getFirestore } = require("firebase-admin/firestore");
 const { getMessaging } = require("firebase-admin/messaging");
 
 initializeApp();
 
-exports.notifyOrderChat = onDocumentCreated(
-  "rooms/{roomId}/orders/{orderId}/messages/{messageId}",
-  async (event) => {
-    const data = event.data?.data();
-    if (!data) return;
-    const db = getFirestore();
-    const members = await db.collection("rooms").doc(event.params.roomId)
-      .collection("members").get();
-    const tokens = [];
-    for (const member of members.docs) {
-      if (member.id === data.senderId) continue;
-      const devices = await member.ref.collection("devices").get();
-      for (const device of devices.docs) {
-        const token = device.get("token");
-        if (token) tokens.push(token);
-      }
+async function sendRoomNotification(roomId, excludeUid, data) {
+  const db = getFirestore();
+  const members = await db.collection("rooms").doc(roomId).collection("members").get();
+  const tokenRefs = new Map();
+
+  for (const member of members.docs) {
+    if (member.id === excludeUid) continue;
+    const devices = await member.ref.collection("devices").get();
+    for (const device of devices.docs) {
+      const token = device.get("token");
+      if (!token) continue;
+      if (!tokenRefs.has(token)) tokenRefs.set(token, []);
+      tokenRefs.get(token).push(device.ref);
     }
-    if (!tokens.length) return;
-    const message = {
-      tokens,
-      data: {
-        title: "Новое сообщение Atoll",
-        body: data.text || "Вложено фото",
-        roomId: event.params.roomId,
-        orderId: event.params.orderId
-      },
+  }
+
+  const tokens = [...tokenRefs.keys()];
+  if (!tokens.length) return;
+
+  const invalidRefs = [];
+  for (let start = 0; start < tokens.length; start += 500) {
+    const chunk = tokens.slice(start, start + 500);
+    const result = await getMessaging().sendEachForMulticast({
+      tokens: chunk,
+      data,
       android: { priority: "high" }
-    };
-    const result = await getMessaging().sendEachForMulticast(message);
-    const invalid = [];
+    });
+
     result.responses.forEach((response, index) => {
+      const code = response.error?.code;
       if (!response.success && [
         "messaging/invalid-registration-token",
         "messaging/registration-token-not-registered"
-      ].includes(response.error?.code)) invalid.push(tokens[index]);
-    });
-    if (invalid.length) {
-      const batch = db.batch();
-      for (const member of members.docs) {
-        const devices = await member.ref.collection("devices").get();
-        devices.docs.filter(d => invalid.includes(d.get("token"))).forEach(d => batch.delete(d.ref));
+      ].includes(code)) {
+        invalidRefs.push(...(tokenRefs.get(chunk[index]) || []));
       }
-      await batch.commit();
-    }
+    });
+  }
+
+  for (let start = 0; start < invalidRefs.length; start += 450) {
+    const batch = db.batch();
+    invalidRefs.slice(start, start + 450).forEach(ref => batch.delete(ref));
+    await batch.commit();
+  }
+}
+
+exports.notifyOrderChat = onDocumentCreated(
+  "rooms/{roomId}/orders/{orderId}/messages/{messageId}",
+  async (event) => {
+    const message = event.data?.data();
+    if (!message) return;
+
+    await sendRoomNotification(event.params.roomId, message.senderId, {
+      type: "chat_message",
+      title: "Новое сообщение Atoll",
+      body: message.text || "Вложено фото",
+      roomId: event.params.roomId,
+      orderId: event.params.orderId
+    });
   }
 );
 
-exports.notifyPurchaseChange = require("firebase-functions/v2/firestore").onDocumentWritten(
+exports.notifyPurchaseChange = onDocumentWritten(
   "rooms/{roomId}/purchases/{purchaseId}",
   async (event) => {
+    const before = event.data?.before?.data();
     const after = event.data?.after?.data();
-    if (!after) return;
-    const db = getFirestore();
-    const members = await db.collection("rooms").doc(event.params.roomId).collection("members").get();
-    const tokens = [];
-    for (const member of members.docs) {
-      if (member.id === after.changedBy) continue;
-      const devices = await member.ref.collection("devices").get();
-      for (const device of devices.docs) {
-        const token = device.get("token");
-        if (token) tokens.push(token);
-      }
-    }
-    if (!tokens.length) return;
-    const action = event.data?.before?.exists ? "Изменён список покупок" : "Новая покупка";
-    await getMessaging().sendEachForMulticast({
-      tokens,
-      data: { title: "Atoll", body: after.title ? action + ": " + after.title : action, roomId: event.params.roomId },
-      android: { priority: "high" }
+    if (!before && !after) return;
+
+    const deleted = !after;
+    const purchase = after || before;
+    const actorUid = after?.changedBy || before?.changedBy;
+    const action = deleted
+      ? "Покупка удалена"
+      : before
+        ? "Изменён список покупок"
+        : "Новая покупка";
+
+    await sendRoomNotification(event.params.roomId, actorUid, {
+      type: deleted ? "purchase_deleted" : "purchase_changed",
+      title: "Atoll",
+      body: purchase.title ? action + ": " + purchase.title : action,
+      roomId: event.params.roomId,
+      purchaseId: event.params.purchaseId
     });
   }
 );
