@@ -42,5 +42,5 @@ APK output: `app/build/outputs/apk/debug/app-debug.apk`.
 ## Current limitations
 
 - The floating overlay / island is not implemented yet.
-- Camera capture currently uses the preview bitmap rather than a full-resolution image.
+- Camera capture uses a temporary FileProvider URI for full-resolution image upload.
 - Firebase security rules must be deployed separately; a successful Android CI build does not deploy them.
