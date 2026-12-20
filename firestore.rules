@@ -84,8 +84,11 @@ service cloud.firestore {
 
       allow update: if isMember(roomId) && (
         (resource.data.senderId == request.auth.uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasAny(['text'])
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['text', 'editedAt'])
-          && request.resource.data.text is string)
+          && request.resource.data.text is string
+          && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['editedAt'])
+            || request.resource.data.editedAt is int))
         ||
         (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['readBy'])
           && request.resource.data.readBy is list
