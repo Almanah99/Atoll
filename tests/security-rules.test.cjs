@@ -5,8 +5,8 @@ const {
   assertFails,
   assertSucceeds
 } = require("@firebase/rules-unit-testing");
-const { doc, setDoc, deleteDoc } = require("firebase/firestore");
-const { ref, uploadBytes } = require("firebase/storage");
+const { doc, setDoc, updateDoc, deleteDoc } = require("firebase/firestore");
+const { ref, uploadBytes, deleteObject } = require("firebase/storage");
 
 let env;
 const projectId = "demo-atoll-rules";
@@ -51,9 +51,11 @@ test("only room members can read and write purchases; schema is restricted", asy
   await assertSucceeds(setDoc(purchase, { ...valid, done: true, updatedAt: Date.now() }));
 });
 
-test("chat messages require membership and sender identity", async () => {
+test("chat messages enforce sender identity, edit/delete ownership and read receipts", async () => {
   const alice = env.authenticatedContext("alice").firestore();
+  const bob = env.authenticatedContext("bob").firestore();
   const outsider = env.authenticatedContext("outsider").firestore();
+  const messageRef = doc(alice, `rooms/${roomId}/orders/p1/messages/m1`);
   const message = {
     text: "Ready",
     imageUrl: null,
@@ -61,8 +63,20 @@ test("chat messages require membership and sender identity", async () => {
     senderId: "alice"
   };
 
+  await assertSucceeds(setDoc(doc(bob, `rooms/${roomId}/members/bob`), { joinedAt: Date.now() }));
   await assertFails(setDoc(doc(outsider, `rooms/${roomId}/orders/p1/messages/m1`), message));
-  await assertSucceeds(setDoc(doc(alice, `rooms/${roomId}/orders/p1/messages/m1`), message));
+  await assertFails(setDoc(doc(alice, `rooms/${roomId}/orders/p1/messages/spoof`), { ...message, senderId: "bob" }));
+  await assertFails(setDoc(doc(alice, `rooms/${roomId}/orders/p1/messages/extra`), { ...message, readBy: ["alice"] }));
+  await assertSucceeds(setDoc(messageRef, message));
+
+  await assertSucceeds(updateDoc(messageRef, { text: "Ready now", editedAt: Date.now() }));
+  await assertFails(updateDoc(doc(bob, `rooms/${roomId}/orders/p1/messages/m1`), { text: "Changed by Bob" }));
+
+  await assertSucceeds(updateDoc(doc(bob, `rooms/${roomId}/orders/p1/messages/m1`), { readBy: ["bob"] }));
+  await assertFails(updateDoc(doc(bob, `rooms/${roomId}/orders/p1/messages/m1`), { readBy: ["bob", "alice"] }));
+
+  await assertFails(deleteDoc(doc(bob, `rooms/${roomId}/orders/p1/messages/m1`)));
+  await assertSucceeds(deleteDoc(messageRef));
 });
 
 test("storage accepts room-member images and rejects outsiders and non-images", async () => {
@@ -85,4 +99,10 @@ test("storage accepts room-member images and rejects outsiders and non-images", 
     image,
     { contentType: "text/plain" }
   ));
+  await assertFails(uploadBytes(
+    ref(aliceStorage, `rooms/${roomId}/chat-images/bob/foreign.png`),
+    image,
+    { contentType: "image/png" }
+  ));
+  await assertSucceeds(deleteObject(ref(aliceStorage, `rooms/${roomId}/chat-images/alice/test.png`)));
 });
