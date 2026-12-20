@@ -157,18 +157,33 @@ private class AtollCloud {
 }
 
 class MainActivity : ComponentActivity() {
+    private var notificationTarget by mutableStateOf<Pair<String, String>?>(null)
+
+    private fun readNotificationTarget(intent: Intent?) {
+        val targetRoom = intent?.getStringExtra("roomId")
+        val targetItem = intent?.getStringExtra("orderId") ?: intent?.getStringExtra("purchaseId")
+        notificationTarget = if (!targetRoom.isNullOrBlank() && !targetItem.isNullOrBlank()) targetRoom to targetItem else null
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        readNotificationTarget(intent)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             registerForActivityResult(ActivityResultContracts.RequestPermission()) { }.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
-        setContent { AtollApp(this) }
+        readNotificationTarget(intent)
+        setContent { AtollApp(this, notificationTarget) { notificationTarget = null } }
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun AtollApp(context: Context) {
+private fun AtollApp(context: Context, notificationTarget: Pair<String, String>?, onNotificationTargetHandled: () -> Unit) {
     val cloudAvailable = remember { FirebaseApp.getApps(context).isNotEmpty() }
     val cloud = remember(cloudAvailable) { if (cloudAvailable) AtollCloud() else null }
     var room by remember { mutableStateOf(context.getSharedPreferences("atoll", Context.MODE_PRIVATE).getString("room", "").orEmpty()) }
@@ -205,6 +220,22 @@ private fun AtollApp(context: Context) {
             registration = cloud.watchPurchases(room, { purchases = it; status = "Синхронизировано" }, { status = it })
         }
         onDispose { registration?.remove() }
+    }
+
+    LaunchedEffect(notificationTarget, room, purchases) {
+        val target = notificationTarget
+        if (target != null) {
+            if (room != target.first) {
+                room = target.first
+                context.getSharedPreferences("atoll", Context.MODE_PRIVATE).edit()
+                    .putString("room", target.first).apply()
+            } else {
+                purchases.firstOrNull { it.id == target.second }?.let { item ->
+                    selected = item
+                    onNotificationTargetHandled()
+                }
+            }
+        }
     }
 
     MaterialTheme(colorScheme = darkColorScheme(primary = Color(0xFFB7A1FF), secondary = Color(0xFF9D8BCB),
