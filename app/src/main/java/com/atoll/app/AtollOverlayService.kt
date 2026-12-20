@@ -59,7 +59,7 @@ class AtollOverlayService : Service() {
         createOverlay()
         listener = FirebaseFirestore.getInstance()
             .collection("rooms").document(room).collection("purchases")
-            .addSnapshotListener { snapshot, error ->
+            .addSnapshotListener(com.google.firebase.firestore.MetadataChanges.INCLUDE) { snapshot, error ->
                 if (error != null) {
                     // Keep the last rendered list visible, but make a lost connection explicit.
                     header?.text = "Atoll  •  нет связи"
@@ -70,7 +70,11 @@ class AtollOverlayService : Service() {
                             title to (doc.getBoolean("done") ?: false)
                         }
                     }
-                    renderPurchases(items)
+                    renderPurchases(
+                        items,
+                        snapshot.metadata.isFromCache,
+                        snapshot.metadata.hasPendingWrites()
+                    )
                 }
             }
         return START_STICKY
@@ -167,9 +171,13 @@ class AtollOverlayService : Service() {
         windowManager.addView(panel, params)
     }
 
-    private fun renderPurchases(items: List<Pair<String, Boolean>>) {
+    private fun renderPurchases(
+        items: List<Pair<String, Boolean>>,
+        fromCache: Boolean,
+        hasPendingWrites: Boolean
+    ) {
         purchaseCount = items.size
-        header?.text = "Atoll  •  покупок: $purchaseCount"
+        header?.text = OverlaySyncStatus.label(purchaseCount, fromCache, hasPendingWrites)
         content?.removeAllViews()
         items.take(12).forEach { (name, done) ->
             val row = TextView(this).apply {
