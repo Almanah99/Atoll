@@ -92,6 +92,7 @@ private class AtollCloud {
         db.collection("rooms").document(room).collection("purchases").addSnapshotListener { snap, error ->
             if (error != null) { onError(error.localizedMessage ?: "Firestore error"); return@addSnapshotListener }
             onChange(snap?.documents.orEmpty().mapNotNull { d ->
+                if (d.getBoolean("deleted") == true) return@mapNotNull null
                 d.getString("title")?.let { Purchase(d.id, it, d.getBoolean("done") ?: false) }
             })
         }
@@ -100,7 +101,8 @@ private class AtollCloud {
             .set(mapOf("title" to item.title, "done" to item.done, "updatedAt" to System.currentTimeMillis(), "changedBy" to uid), SetOptions.merge())
     }
     fun deletePurchase(room: String, purchaseId: String) {
-        db.collection("rooms").document(room).collection("purchases").document(purchaseId).delete()
+        db.collection("rooms").document(room).collection("purchases").document(purchaseId)
+            .set(mapOf("deleted" to true, "changedBy" to uid, "updatedAt" to System.currentTimeMillis()), SetOptions.merge())
     }
     fun watchMessages(room: String, order: String, onChange: (List<ChatMessage>) -> Unit, onError: (String) -> Unit): ListenerRegistration =
         db.collection("rooms").document(room).collection("orders").document(order).collection("messages")
