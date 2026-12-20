@@ -1,20 +1,21 @@
 package com.atoll.app
 
 import android.content.Context
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.background
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChatBubbleOutline
+import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -23,42 +24,60 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
-import org.json.JSONArray
-import org.json.JSONObject
+import com.google.firebase.FirebaseApp
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.ListenerRegistration
+import com.google.firebase.firestore.SetOptions
+import com.google.firebase.storage.FirebaseStorage
+import java.util.UUID
 
 data class Purchase(val id: String, val title: String, val done: Boolean = false)
-data class ChatMessage(val id: String, val text: String, val sentAt: Long)
+data class ChatMessage(val id: String, val text: String, val sentAt: Long, val imageUrl: String? = null, val senderId: String = "")
 
-private object LocalStore {
-    private const val FILE = "atoll_local"
-    fun loadPurchases(context: Context): List<Purchase> = runCatching {
-        val array = context.getSharedPreferences(FILE, Context.MODE_PRIVATE).getString("purchases", "[]")!!
-        val json = JSONArray(array)
-        (0 until json.length()).map { i ->
-            val o = json.getJSONObject(i)
-            Purchase(o.getString("id"), o.getString("title"), o.optBoolean("done"))
-        }
-    }.getOrDefault(emptyList())
+private class AtollCloud {
+    private val db = FirebaseFirestore.getInstance()
+    private val auth = FirebaseAuth.getInstance()
+    private val storage = FirebaseStorage.getInstance()
+    val uid: String get() = auth.currentUser?.uid.orEmpty()
 
-    fun savePurchases(context: Context, values: List<Purchase>) {
-        val array = JSONArray()
-        values.forEach { array.put(JSONObject().put("id", it.id).put("title", it.title).put("done", it.done)) }
-        context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putString("purchases", array.toString()).apply()
+    fun signIn(onReady: (Boolean) -> Unit) {
+        if (auth.currentUser != null) onReady(true)
+        else auth.signInAnonymously().addOnCompleteListener { onReady(it.isSuccessful) }
     }
-
-    fun loadMessages(context: Context, orderId: String): List<ChatMessage> = runCatching {
-        val raw = context.getSharedPreferences(FILE, Context.MODE_PRIVATE).getString("chat_$orderId", "[]")!!
-        val json = JSONArray(raw)
-        (0 until json.length()).map { i ->
-            val o = json.getJSONObject(i)
-            ChatMessage(o.getString("id"), o.getString("text"), o.getLong("sentAt"))
+    fun watchPurchases(room: String, onChange: (List<Purchase>) -> Unit, onError: (String) -> Unit): ListenerRegistration =
+        db.collection("rooms").document(room).collection("purchases").addSnapshotListener { snap, error ->
+            if (error != null) { onError(error.localizedMessage ?: "Firestore error"); return@addSnapshotListener }
+            onChange(snap?.documents.orEmpty().mapNotNull { d ->
+                d.getString("title")?.let { Purchase(d.id, it, d.getBoolean("done") ?: false) }
+            })
         }
-    }.getOrDefault(emptyList())
-
-    fun saveMessages(context: Context, orderId: String, values: List<ChatMessage>) {
-        val array = JSONArray()
-        values.forEach { array.put(JSONObject().put("id", it.id).put("text", it.text).put("sentAt", it.sentAt)) }
-        context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putString("chat_$orderId", array.toString()).apply()
+    fun savePurchase(room: String, item: Purchase) {
+        db.collection("rooms").document(room).collection("purchases").document(item.id)
+            .set(mapOf("title" to item.title, "done" to item.done, "updatedAt" to System.currentTimeMillis()), SetOptions.merge())
+    }
+    fun watchMessages(room: String, order: String, onChange: (List<ChatMessage>) -> Unit, onError: (String) -> Unit): ListenerRegistration =
+        db.collection("rooms").document(room).collection("orders").document(order).collection("messages")
+            .orderBy("sentAt").addSnapshotListener { snap, error ->
+                if (error != null) { onError(error.localizedMessage ?: "Chat sync error"); return@addSnapshotListener }
+                onChange(snap?.documents.orEmpty().map { d ->
+                    ChatMessage(d.id, d.getString("text").orEmpty(), d.getLong("sentAt") ?: 0L,
+                        d.getString("imageUrl"), d.getString("senderId").orEmpty())
+                })
+            }
+    fun sendMessage(room: String, order: String, text: String, imageUrl: String? = null) {
+        val id = UUID.randomUUID().toString()
+        db.collection("rooms").document(room).collection("orders").document(order)
+            .collection("messages").document(id).set(mapOf(
+                "text" to text, "imageUrl" to imageUrl, "sentAt" to System.currentTimeMillis(), "senderId" to uid
+            ))
+    }
+    fun uploadImage(uri: Uri, onDone: (String?) -> Unit) {
+        val ref = storage.reference.child("chat-images/$uid/${UUID.randomUUID()}")
+        ref.putFile(uri).continueWithTask { task ->
+            if (!task.isSuccessful) throw task.exception ?: IllegalStateException("Upload failed")
+            ref.downloadUrl
+        }.addOnSuccessListener { onDone(it.toString()) }.addOnFailureListener { onDone(null) }
     }
 }
 
@@ -72,125 +91,145 @@ class MainActivity : ComponentActivity() {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AtollApp(context: Context) {
-    var purchases by remember { mutableStateOf(LocalStore.loadPurchases(context)) }
+    val cloudAvailable = remember { FirebaseApp.getApps(context).isNotEmpty() }
+    val cloud = remember(cloudAvailable) { if (cloudAvailable) AtollCloud() else null }
+    var room by remember { mutableStateOf(context.getSharedPreferences("atoll", Context.MODE_PRIVATE).getString("room", "").orEmpty()) }
+    var roomInput by remember { mutableStateOf("") }
+    var purchases by remember { mutableStateOf(emptyList<Purchase>()) }
     var draft by remember { mutableStateOf("") }
     var selected by remember { mutableStateOf<Purchase?>(null) }
-    MaterialTheme(colorScheme = darkColorScheme(
-        primary = Color(0xFFB7A1FF),
-        secondary = Color(0xFF9D8BCB),
-        surface = Color(0xFF191722),
-        background = Color(0xFF111018)
-    )) {
-        Scaffold(
-            containerColor = MaterialTheme.colorScheme.background,
-            topBar = {
-                TopAppBar(
-                    title = { Text(selected?.title ?: "Atoll", style = MaterialTheme.typography.titleLarge) },
-                    navigationIcon = {
-                        if (selected != null) IconButton(onClick = { selected = null }) {
-                            Icon(Icons.Default.ArrowBack, contentDescription = "Назад")
+    var status by remember { mutableStateOf(if (cloudAvailable) "Подключение…" else "Добавьте app/google-services.json") }
+    var ready by remember { mutableStateOf(false) }
+
+    LaunchedEffect(cloud) {
+        if (cloud != null) cloud.signIn { ok -> ready = ok; status = if (ok) "Firebase подключён" else "Ошибка входа Firebase" }
+    }
+    DisposableEffect(cloud, room, ready) {
+        var registration: ListenerRegistration? = null
+        if (cloud != null && ready && room.isNotBlank()) {
+            registration = cloud.watchPurchases(room, { purchases = it; status = "Синхронизировано" }, { status = it })
+        }
+        onDispose { registration?.remove() }
+    }
+
+    MaterialTheme(colorScheme = darkColorScheme(primary = Color(0xFFB7A1FF), secondary = Color(0xFF9D8BCB),
+        surface = Color(0xFF191722), background = Color(0xFF111018))) {
+        if (room.isBlank()) {
+            AlertDialog(onDismissRequest = {}, title = { Text("Комната Atoll") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("Введите общий код комнаты на обоих устройствах или создайте новый.")
+                        OutlinedTextField(roomInput, { roomInput = it.uppercase().filter(Char::isLetterOrDigit).take(16) },
+                            label = { Text("Код комнаты") }, singleLine = true)
+                        Text(status, style = MaterialTheme.typography.labelSmall)
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        if (roomInput.length >= 6) {
+                            room = roomInput
+                            context.getSharedPreferences("atoll", Context.MODE_PRIVATE).edit().putString("room", room).apply()
                         }
-                    },
-                    colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)
-                )
-            },
-            floatingActionButton = {
+                    }, enabled = roomInput.length >= 6) { Text("Войти") }
+                },
+                dismissButton = {
+                    TextButton(onClick = {
+                        room = UUID.randomUUID().toString().replace("-", "").take(8).uppercase()
+                        roomInput = room
+                        context.getSharedPreferences("atoll", Context.MODE_PRIVATE).edit().putString("room", room).apply()
+                    }) { Text("Создать комнату") }
+                })
+        } else {
+            Scaffold(containerColor = MaterialTheme.colorScheme.background, topBar = {
+                TopAppBar(title = { Column {
+                    Text(selected?.title ?: "Atoll")
+                    Text("Комната $room · $status", style = MaterialTheme.typography.labelSmall)
+                } }, navigationIcon = {
+                    if (selected != null) IconButton(onClick = { selected = null }) { Icon(Icons.Default.ArrowBack, "Назад") }
+                }, actions = { TextButton(onClick = {
+                    room = ""; selected = null; purchases = emptyList()
+                    context.getSharedPreferences("atoll", Context.MODE_PRIVATE).edit().remove("room").apply()
+                }) { Text("Сменить") } }, colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background))
+            }, floatingActionButton = {
                 if (selected == null) FloatingActionButton(onClick = {
-                    if (draft.isNotBlank()) {
-                        purchases = purchases + Purchase(System.currentTimeMillis().toString(), draft.trim())
-                        LocalStore.savePurchases(context, purchases)
+                    if (draft.isNotBlank() && cloud != null && ready) {
+                        cloud.savePurchase(room, Purchase(UUID.randomUUID().toString(), draft.trim()))
                         draft = ""
                     }
-                }) { Icon(Icons.Default.Add, contentDescription = "Добавить покупку") }
-            }
-        ) { padding ->
-            if (selected == null) {
-                Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 18.dp)) {
-                    Text("ПОКУПКИ", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                    Spacer(Modifier.height(10.dp))
-                    OutlinedTextField(
-                        value = draft, onValueChange = { draft = it },
-                        modifier = Modifier.fillMaxWidth(),
-                        placeholder = { Text("Добавить покупку…") },
-                        singleLine = true, shape = RoundedCornerShape(18.dp)
-                    )
-                    Spacer(Modifier.height(16.dp))
-                    if (purchases.isEmpty()) {
-                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            Text("Список пока пуст", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    } else LazyColumn(verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                        items(purchases, key = { it.id }) { item ->
-                            Card(
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(18.dp),
-                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-                            ) {
-                                Row(Modifier.padding(start = 14.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Checkbox(
-                                        checked = item.done,
-                                        onCheckedChange = { checked ->
-                                            purchases = purchases.map { if (it.id == item.id) it.copy(done = checked) else it }
-                                            LocalStore.savePurchases(context, purchases)
-                                        }
-                                    )
-                                    Text(
-                                        item.title, Modifier.weight(1f),
-                                        textDecoration = if (item.done) TextDecoration.LineThrough else TextDecoration.None,
-                                        color = if (item.done) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface
-                                    )
-                                    IconButton(onClick = { selected = item }) {
-                                        Icon(Icons.Default.ChatBubbleOutline, contentDescription = "Чат заметки", tint = MaterialTheme.colorScheme.primary)
+                }) { Icon(Icons.Default.Add, "Добавить") }
+            }) { padding ->
+                if (selected == null) {
+                    Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 18.dp)) {
+                        OutlinedTextField(draft, { draft = it }, Modifier.fillMaxWidth(),
+                            placeholder = { Text("Добавить покупку…") }, singleLine = true, shape = RoundedCornerShape(18.dp))
+                        Spacer(Modifier.height(14.dp))
+                        LazyColumn(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                            items(purchases, key = { it.id }) { item ->
+                                Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp),
+                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                                    Row(Modifier.padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Checkbox(item.done, { checked -> cloud?.savePurchase(room, item.copy(done = checked)) })
+                                        Text(item.title, Modifier.weight(1f),
+                                            textDecoration = if (item.done) TextDecoration.LineThrough else TextDecoration.None)
+                                        IconButton(onClick = { selected = item }) { Icon(Icons.Default.ChatBubbleOutline, "Чат") }
                                     }
                                 }
                             }
                         }
                     }
-                }
-            } else OrderChat(context, selected!!, Modifier.padding(padding))
+                } else if (cloud != null && ready) OrderChat(cloud, room, selected!!, Modifier.padding(padding))
+                else Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) { Text(status) }
+            }
         }
     }
 }
 
 @Composable
-private fun OrderChat(context: Context, order: Purchase, modifier: Modifier = Modifier) {
-    var messages by remember(order.id) { mutableStateOf(LocalStore.loadMessages(context, order.id)) }
+private fun OrderChat(cloud: AtollCloud, room: String, order: Purchase, modifier: Modifier = Modifier) {
+    var messages by remember(order.id, room) { mutableStateOf(emptyList<ChatMessage>()) }
     var draft by remember(order.id) { mutableStateOf("") }
+    var uploading by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf("") }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            uploading = true
+            cloud.uploadImage(uri) { url ->
+                uploading = false
+                if (url != null) cloud.sendMessage(room, order.id, "", url) else error = "Не удалось загрузить фото"
+            }
+        }
+    }
+    DisposableEffect(room, order.id) {
+        val listener = cloud.watchMessages(room, order.id, { messages = it }, { error = it })
+        onDispose { listener.remove() }
+    }
     Column(modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 10.dp)) {
         Text("ЧАТ ЗАМЕТКИ", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-        Spacer(Modifier.height(12.dp))
-        if (messages.isEmpty()) {
-            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                Text("Начните обсуждение этой заметки", color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
+        if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
+        if (messages.isEmpty()) Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+            Text("Начните обсуждение этой заметки", color = MaterialTheme.colorScheme.onSurfaceVariant)
         } else LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(messages, key = { it.id }) { message ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = RoundedCornerShape(18.dp), modifier = Modifier.widthIn(max = 300.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = if (message.senderId == cloud.uid) Arrangement.End else Arrangement.Start) {
+                    Surface(color = if (message.senderId == cloud.uid) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
+                        shape = RoundedCornerShape(18.dp), modifier = Modifier.widthIn(max = 300.dp)) {
                         Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
-                            Text(message.text, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                            if (message.imageUrl != null) Text("📷 Фото: " + message.imageUrl, color = MaterialTheme.colorScheme.onSurface)
+                            if (message.text.isNotBlank()) Text(message.text)
                             Text(java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date(message.sentAt)),
-                                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = .65f),
-                                modifier = Modifier.align(Alignment.End))
+                                style = MaterialTheme.typography.labelSmall, modifier = Modifier.align(Alignment.End))
                         }
                     }
                 }
             }
         }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(
-                value = draft, onValueChange = { draft = it }, modifier = Modifier.weight(1f),
-                placeholder = { Text("Сообщение…") }, maxLines = 4, shape = RoundedCornerShape(20.dp)
-            )
+        if (uploading) LinearProgressIndicator(Modifier.fillMaxWidth())
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            IconButton(onClick = { picker.launch("image/*") }) { Icon(Icons.Default.Image, "Прикрепить фото") }
+            OutlinedTextField(draft, { draft = it }, Modifier.weight(1f), placeholder = { Text("Сообщение…") }, maxLines = 4)
             IconButton(onClick = {
-                if (draft.isNotBlank()) {
-                    messages = messages + ChatMessage(System.currentTimeMillis().toString(), draft.trim(), System.currentTimeMillis())
-                    LocalStore.saveMessages(context, order.id, messages)
-                    draft = ""
-                }
-            }, enabled = draft.isNotBlank()) {
-                Icon(Icons.Default.Send, contentDescription = "Отправить", tint = MaterialTheme.colorScheme.primary)
-            }
+                if (draft.isNotBlank()) { cloud.sendMessage(room, order.id, draft.trim()); draft = "" }
+            }, enabled = draft.isNotBlank()) { Icon(Icons.Default.Send, "Отправить") }
         }
     }
 }
