@@ -96,14 +96,27 @@ private class AtollCloud {
         db.collection("rooms").document(room).collection("members").document(uid)
             .collection("devices").document(token).delete()
     }
-    fun watchPurchases(room: String, onChange: (List<Purchase>) -> Unit, onError: (String) -> Unit): ListenerRegistration =
-        db.collection("rooms").document(room).collection("purchases").addSnapshotListener { snap, error ->
-            if (error != null) { onError(error.localizedMessage ?: "Firestore error"); return@addSnapshotListener }
-            onChange(snap?.documents.orEmpty().mapNotNull { d ->
-                if (d.getBoolean("deleted") == true) return@mapNotNull null
-                d.getString("title")?.let { Purchase(d.id, it, d.getBoolean("done") ?: false) }
-            })
-        }
+    fun watchPurchases(
+        room: String,
+        onChange: (List<Purchase>, Boolean, Boolean) -> Unit,
+        onError: (String) -> Unit
+    ): ListenerRegistration =
+        db.collection("rooms").document(room).collection("purchases")
+            .addSnapshotListener(com.google.firebase.firestore.MetadataChanges.INCLUDE) { snap, error ->
+                if (error != null) {
+                    onError(error.localizedMessage ?: "Firestore error")
+                    return@addSnapshotListener
+                }
+                if (snap == null) return@addSnapshotListener
+                onChange(
+                    snap.documents.mapNotNull { d ->
+                        if (d.getBoolean("deleted") == true) return@mapNotNull null
+                        d.getString("title")?.let { Purchase(d.id, it, d.getBoolean("done") ?: false) }
+                    },
+                    snap.metadata.isFromCache,
+                    snap.metadata.hasPendingWrites()
+                )
+            }
     fun savePurchase(room: String, item: Purchase) {
         db.collection("rooms").document(room).collection("purchases").document(item.id)
             .set(mapOf("title" to item.title, "done" to item.done, "updatedAt" to System.currentTimeMillis(), "changedBy" to uid), SetOptions.merge())
@@ -226,7 +239,15 @@ private fun AtollApp(context: Context, notificationTarget: Pair<String, String>?
     DisposableEffect(cloud, room, ready) {
         var registration: ListenerRegistration? = null
         if (cloud != null && ready && room.isNotBlank()) {
-            registration = cloud.watchPurchases(room, { purchases = it; purchasesRoom = room; status = "Синхронизировано" }, { status = it })
+            registration = cloud.watchPurchases(room, { items, fromCache, pendingWrites ->
+                purchases = items
+                purchasesRoom = room
+                status = when {
+                    pendingWrites -> "Сохранение изменений…"
+                    fromCache -> "Локальные данные · ожидание сети"
+                    else -> "Синхронизировано"
+                }
+            }, { status = "Нет связи: $it" })
         }
         onDispose { registration?.remove() }
     }
