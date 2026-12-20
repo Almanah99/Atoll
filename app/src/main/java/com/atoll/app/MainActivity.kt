@@ -71,13 +71,15 @@ private class AtollCloud {
         val legacyRef = devices.document(token.take(120))
         val payload = mapOf("token" to token, "updatedAt" to System.currentTimeMillis())
         currentRef.set(payload, SetOptions.merge())
-        if (legacyRef.id != currentRef.id) {
-            legacyRef.get().addOnSuccessListener { snapshot ->
-                if (snapshot.exists() && snapshot.getString("token") == token) {
-                    legacyRef.delete()
+            .addOnSuccessListener {
+                if (legacyRef.id != currentRef.id) {
+                    legacyRef.get().addOnSuccessListener { snapshot ->
+                        if (snapshot.exists() && snapshot.getString("token") == token) {
+                            legacyRef.delete()
+                        }
+                    }
                 }
             }
-        }
     }
     fun watchPurchases(room: String, onChange: (List<Purchase>) -> Unit, onError: (String) -> Unit): ListenerRegistration =
         db.collection("rooms").document(room).collection("purchases").addSnapshotListener { snap, error ->
