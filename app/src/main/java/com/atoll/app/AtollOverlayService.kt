@@ -128,7 +128,11 @@ class AtollOverlayService : Service() {
             gravity = Gravity.CENTER
             setTextColor(Color.rgb(220, 210, 240))
             setPadding(dp(10), 0, dp(4), 0)
-            setOnClickListener { stopSelf() }
+            setOnClickListener {
+                getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                    .putBoolean(KEY_OVERLAY_ENABLED, false).apply()
+                stopSelf()
+            }
         }
         top.addView(title, LinearLayout.LayoutParams(0, -2, 1f))
         top.addView(close, LinearLayout.LayoutParams(-2, -2))
@@ -232,8 +236,6 @@ class AtollOverlayService : Service() {
         listener = null
         overlay?.let { runCatching { windowManager.removeView(it) } }
         overlay = null
-        getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-            .putBoolean(KEY_OVERLAY_ENABLED, false).apply()
         stopForeground(STOP_FOREGROUND_REMOVE)
         super.onDestroy()
     }
