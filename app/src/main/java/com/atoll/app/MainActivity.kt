@@ -84,6 +84,10 @@ private class AtollCloud {
             }
             .addOnFailureListener { onError("Ошибка регистрации уведомлений: ${it.localizedMessage ?: "Firebase"}") }
     }
+    fun unregisterDevice(room: String, token: String) {
+        db.collection("rooms").document(room).collection("members").document(uid)
+            .collection("devices").document(token).delete()
+    }
     fun watchPurchases(room: String, onChange: (List<Purchase>) -> Unit, onError: (String) -> Unit): ListenerRegistration =
         db.collection("rooms").document(room).collection("purchases").addSnapshotListener { snap, error ->
             if (error != null) { onError(error.localizedMessage ?: "Firestore error"); return@addSnapshotListener }
@@ -246,10 +250,23 @@ private fun AtollApp(context: Context) {
                         }
                     }) { Text("Остров") }
                     TextButton(onClick = {
-                    context.getSharedPreferences("atoll", Context.MODE_PRIVATE).edit()
-                        .putBoolean("overlay_enabled", false).remove("room").apply()
-                    context.stopService(Intent(context, AtollOverlayService::class.java))
-                    room = ""; selected = null; purchases = emptyList()
+                    val previousRoom = room
+                    val finishSwitch = {
+                        context.getSharedPreferences("atoll", Context.MODE_PRIVATE).edit()
+                            .putBoolean("overlay_enabled", false).remove("room").apply()
+                        context.stopService(Intent(context, AtollOverlayService::class.java))
+                        room = ""; selected = null; purchases = emptyList()
+                    }
+                    if (cloud != null && ready) {
+                        com.google.firebase.messaging.FirebaseMessaging.getInstance().token
+                            .addOnSuccessListener { token ->
+                                cloud.unregisterDevice(previousRoom, token)
+                                finishSwitch()
+                            }
+                            .addOnFailureListener { finishSwitch() }
+                    } else {
+                        finishSwitch()
+                    }
                 }) { Text("Сменить") }
                 }, colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background))
             }, floatingActionButton = {
