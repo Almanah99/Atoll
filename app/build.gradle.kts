@@ -4,12 +4,42 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 if (file("google-services.json").exists()) apply(plugin = "com.google.gms.google-services")
+
+val releaseKeystorePath = System.getenv("ATOLL_KEYSTORE_PATH")
+val releaseSigningEnabled = !releaseKeystorePath.isNullOrBlank()
+
 android {
     namespace = "com.atoll.app"
     compileSdk = 35
-    defaultConfig { applicationId = "com.Atoll.app"; minSdk = 26; targetSdk = 35; versionCode = 5; versionName = "0.3.2" }
+    defaultConfig {
+        applicationId = "com.Atoll.app"
+        minSdk = 26
+        targetSdk = 35
+        versionCode = 5
+        versionName = "0.3.2"
+    }
+    signingConfigs {
+        if (releaseSigningEnabled) {
+            create("release") {
+                storeFile = file(releaseKeystorePath!!)
+                storePassword = System.getenv("ATOLL_STORE_PASSWORD")
+                keyAlias = System.getenv("ATOLL_KEY_ALIAS")
+                keyPassword = System.getenv("ATOLL_KEY_PASSWORD")
+            }
+        }
+    }
+    buildTypes {
+        getByName("release") {
+            if (releaseSigningEnabled) {
+                signingConfig = signingConfigs.getByName("release")
+            }
+        }
+    }
     buildFeatures { compose = true }
-    compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
     kotlinOptions { jvmTarget = "17" }
 }
 dependencies {

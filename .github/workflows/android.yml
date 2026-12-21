@@ -8,6 +8,11 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      ATOLL_KEYSTORE_BASE64: ${{ secrets.ATOLL_KEYSTORE_BASE64 }}
+      ATOLL_STORE_PASSWORD: ${{ secrets.ATOLL_STORE_PASSWORD }}
+      ATOLL_KEY_ALIAS: ${{ secrets.ATOLL_KEY_ALIAS }}
+      ATOLL_KEY_PASSWORD: ${{ secrets.ATOLL_KEY_PASSWORD }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v6
@@ -42,9 +47,34 @@ jobs:
           name: Atoll-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+      - name: Prepare release signing
+        id: signing
+        shell: bash
+        run: |
+          if [[ -n "$ATOLL_KEYSTORE_BASE64" && -n "$ATOLL_STORE_PASSWORD" && -n "$ATOLL_KEY_ALIAS" && -n "$ATOLL_KEY_PASSWORD" ]]; then
+            echo "$ATOLL_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/atoll-release.jks"
+            chmod 600 "$RUNNER_TEMP/atoll-release.jks"
+            echo "ATOLL_KEYSTORE_PATH=$RUNNER_TEMP/atoll-release.jks" >> "$GITHUB_ENV"
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Release signing secrets are not configured; building unsigned APK."
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Build signed release APK
+        if: steps.signing.outputs.enabled == 'true'
+        run: gradle assembleRelease
+      - name: Upload signed release APK
+        if: steps.signing.outputs.enabled == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: Atoll-release-signed-apk
+          path: app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
       - name: Build unsigned release APK
+        if: steps.signing.outputs.enabled != 'true'
         run: gradle assembleRelease
       - name: Upload unsigned release APK
+        if: steps.signing.outputs.enabled != 'true'
         uses: actions/upload-artifact@v7
         with:
           name: Atoll-release-unsigned-apk
