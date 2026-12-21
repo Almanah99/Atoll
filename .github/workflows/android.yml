@@ -30,6 +30,8 @@ jobs:
         run: npm run test:rules
       - name: Run Android lint
         run: gradle lintDebug
+      - name: Run Android release lint
+        run: gradle lintRelease
       - name: Run Android unit tests
         run: gradle testDebugUnitTest
       - name: Build debug APK
@@ -39,4 +41,12 @@ jobs:
         with:
           name: Atoll-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+      - name: Build unsigned release APK
+        run: gradle assembleRelease
+      - name: Upload unsigned release APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: Atoll-release-unsigned-apk
+          path: app/build/outputs/apk/release/app-release-unsigned.apk
           if-no-files-found: error
