@@ -136,6 +136,7 @@ class AtollOverlayService : Service() {
         }
         val title = TextView(this).apply {
             text = "Atoll  •  список покупок"
+            contentDescription = "Список покупок Atoll"
             setTextColor(Color.WHITE)
             textSize = 13f
             setPadding(dp(4), dp(5), dp(12), dp(5))
@@ -143,8 +144,11 @@ class AtollOverlayService : Service() {
         header = title
         val close = TextView(this).apply {
             text = "×"
+            contentDescription = "Закрыть плавающий остров"
             textSize = 22f
             gravity = Gravity.CENTER
+            minimumWidth = dp(48)
+            minimumHeight = dp(48)
             setTextColor(Color.rgb(220, 210, 240))
             setPadding(dp(10), 0, dp(4), 0)
             setOnClickListener {
