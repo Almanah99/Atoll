@@ -181,6 +181,7 @@ class AtollOverlayService : Service() {
         overlay = panel
         return runCatching {
             windowManager.addView(panel, params)
+            panel.post { clampOverlayPosition(params, panel) }
             true
         }.getOrElse {
             overlay = null
@@ -219,6 +220,14 @@ class AtollOverlayService : Service() {
     private fun toggleExpanded() {
         expanded = !expanded
         content?.visibility = if (expanded) View.VISIBLE else View.GONE
+        overlay?.post { windowParams?.let { params -> overlay?.let { clampOverlayPosition(params, it) } } }
+    }
+
+    private fun clampOverlayPosition(params: WindowManager.LayoutParams, view: View) {
+        val metrics = resources.displayMetrics
+        params.x = OverlayPositionPolicy.clamp(params.x, metrics.widthPixels - view.width)
+        params.y = OverlayPositionPolicy.clamp(params.y, metrics.heightPixels - view.height)
+        runCatching { windowManager.updateViewLayout(view, params) }
     }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
@@ -246,9 +255,13 @@ class AtollOverlayService : Service() {
                     val dy = (event.rawY - startY).toInt()
                     if (kotlin.math.abs(dx) > dp(5) || kotlin.math.abs(dy) > dp(5)) moved = true
                     if (moved) {
-                        params.x = (initialX - dx).coerceAtLeast(0)
-                        params.y = (initialY + dy).coerceAtLeast(0)
-                        overlay?.let { windowManager.updateViewLayout(it, params) }
+                        params.x = initialX - dx
+                        params.y = initialY + dy
+                        overlay?.let { view ->
+                            params.x = OverlayPositionPolicy.clamp(params.x, resources.displayMetrics.widthPixels - view.width)
+                            params.y = OverlayPositionPolicy.clamp(params.y, resources.displayMetrics.heightPixels - view.height)
+                            windowManager.updateViewLayout(view, params)
+                        }
                     }
                     return true
                 }
