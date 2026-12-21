@@ -136,16 +136,13 @@ class AtollOverlayService : Service() {
         }
         val title = TextView(this).apply {
             text = "Atoll  •  список покупок"
-            contentDescription = "Список покупок Atoll"
             setTextColor(Color.WHITE)
             textSize = 13f
             setPadding(dp(4), dp(5), dp(12), dp(5))
         }
-        title.accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         header = title
         val close = TextView(this).apply {
             text = "×"
-            contentDescription = "Закрыть плавающий остров"
             textSize = 22f
             gravity = Gravity.CENTER
             minimumWidth = dp(48)
@@ -206,7 +203,6 @@ class AtollOverlayService : Service() {
         items.take(12).forEach { (name, done) ->
             val row = TextView(this).apply {
                 text = (if (done) "✓  " else "•  ") + name
-                contentDescription = (if (done) "Куплено: " else "Не куплено: ") + name
                 setTextColor(if (done) Color.LTGRAY else Color.WHITE)
                 textSize = 13f
                 setPadding(dp(5), dp(5), dp(5), dp(5))
