@@ -215,6 +215,14 @@ class AtollOverlayService : Service() {
                 textSize = 12f
             })
         }
+        // A live update can change the expanded panel height; keep the whole window visible.
+        if (expanded) {
+            overlay?.post {
+                val params = windowParams
+                val view = overlay
+                if (params != null && view != null) clampOverlayPosition(params, view)
+            }
+        }
     }
 
     private fun toggleExpanded() {
