@@ -10,6 +10,7 @@ class OverlayStartupPolicyTest {
         assertTrue(OverlayStartupPolicy.canStart("ROOM123", true))
         assertFalse(OverlayStartupPolicy.canStart("", true))
         assertFalse(OverlayStartupPolicy.canStart(null, true))
+        assertFalse(OverlayStartupPolicy.canStart("   ", true))
         assertFalse(OverlayStartupPolicy.canStart("ROOM123", false))
     }
 
