@@ -270,7 +270,7 @@ class AtollOverlayService : Service() {
                         overlay?.let { view ->
                             params.x = OverlayPositionPolicy.clamp(params.x, resources.displayMetrics.widthPixels - view.width)
                             params.y = OverlayPositionPolicy.clamp(params.y, resources.displayMetrics.heightPixels - view.height)
-                            windowManager.updateViewLayout(view, params)
+                            runCatching { windowManager.updateViewLayout(view, params) }
                         }
                     }
                     return true
