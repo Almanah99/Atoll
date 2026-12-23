@@ -67,6 +67,22 @@ jobs:
       - name: Build signed release APK
         if: steps.signing.outputs.enabled == 'true'
         run: gradle assembleRelease
+      - name: Build unsigned release APK
+        if: steps.signing.outputs.enabled != 'true'
+        run: gradle assembleRelease
+      - name: Validate release APK package identity
+        if: steps.signing.outcome == 'success'
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$ATOLL_KEYSTORE_PATH" != "" ]]; then
+            APK="app/build/outputs/apk/release/app-release.apk"
+          else
+            APK="app/build/outputs/apk/release/app-release-unsigned.apk"
+          fi
+          AAPT="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -n 1)"
+          test -n "$AAPT"
+          "$AAPT" dump badging "$APK" | grep -F "package: name='com.Atoll.app' versionCode='5' versionName='0.3.2'"
       - name: Verify signed release APK
         if: steps.signing.outputs.enabled == 'true'
         run: apksigner verify --verbose --print-certs app/build/outputs/apk/release/app-release.apk
@@ -77,9 +93,6 @@ jobs:
           name: Atoll-release-signed-apk
           path: app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
-      - name: Build unsigned release APK
-        if: steps.signing.outputs.enabled != 'true'
-        run: gradle assembleRelease
       - name: Verify unsigned release APK archive
         if: steps.signing.outputs.enabled != 'true'
         run: |
