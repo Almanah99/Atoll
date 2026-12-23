@@ -75,7 +75,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if [[ "$ATOLL_KEYSTORE_PATH" != "" ]]; then
+          if [[ -n "${ATOLL_KEYSTORE_PATH:-}" ]]; then
             APK="app/build/outputs/apk/release/app-release.apk"
           else
             APK="app/build/outputs/apk/release/app-release-unsigned.apk"
