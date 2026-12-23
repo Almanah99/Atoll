@@ -12,5 +12,11 @@ class OverlayPositionPolicyTest {
 
     @Test fun handlesViewsLargerThanAvailableArea() {
         assertEquals(0, OverlayPositionPolicy.clamp(80, -1))
+        assertEquals(0, OverlayPositionPolicy.clamp(80, 0))
+    }
+
+    @Test fun handlesExtremeCoordinatesWithoutOverflow() {
+        assertEquals(0, OverlayPositionPolicy.clamp(Int.MIN_VALUE, Int.MAX_VALUE))
+        assertEquals(Int.MAX_VALUE, OverlayPositionPolicy.clamp(Int.MAX_VALUE, Int.MAX_VALUE))
     }
 }
