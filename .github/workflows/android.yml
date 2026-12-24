@@ -56,7 +56,19 @@ jobs:
             KEYSTORE="$RUNNER_TEMP/atoll-release.jks"
             printf '%s' "$ATOLL_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE"
             chmod 600 "$KEYSTORE"
-            keytool -list -keystore "$KEYSTORE" -storepass "$ATOLL_STORE_PASSWORD" -alias "$ATOLL_KEY_ALIAS" >/dev/null
+            echo "Checking keystore password..."
+            if ! keytool -list -keystore "$KEYSTORE" -storepass "$ATOLL_STORE_PASSWORD" > "$RUNNER_TEMP/keystore-list.txt" 2> "$RUNNER_TEMP/keystore-error.txt"; then
+              echo "::error::Keystore password is invalid or the keystore file is damaged."
+              cat "$RUNNER_TEMP/keystore-error.txt"
+              exit 1
+            fi
+            echo "Keystore password accepted. Available aliases:"
+            grep -E "^[[:space:]]*[^,]+, " "$RUNNER_TEMP/keystore-list.txt" | sed -E "s/^[[:space:]]*([^,]+),.*/- \\1/"
+            if ! keytool -list -keystore "$KEYSTORE" -storepass "$ATOLL_STORE_PASSWORD" -alias "$ATOLL_KEY_ALIAS" >/dev/null 2> "$RUNNER_TEMP/alias-error.txt"; then
+              echo "::error::ATOLL_KEY_ALIAS does not match an alias in the keystore."
+              cat "$RUNNER_TEMP/alias-error.txt"
+              exit 1
+            fi
             echo "ATOLL_KEYSTORE_PATH=$KEYSTORE" >> "$GITHUB_ENV"
             echo "enabled=true" >> "$GITHUB_OUTPUT"
             echo "Release keystore validated."
